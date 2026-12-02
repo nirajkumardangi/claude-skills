@@ -1,0 +1,6 @@
+*.mp4
+!khula-darwaza-preview/*.mp4
+*.wav
+khula-darwaza/build/
+__pycache__/
+*.py[cod]
