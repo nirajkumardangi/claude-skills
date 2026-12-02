@@ -174,10 +174,10 @@ def _phone(ctx, T, shake=0.0, tilt=-0.04, cx=960, cy=548, scale=1.0):
     return sdx, sdy
 
 
-def _status_bar(ctx, clock="१२:४७", dark_bg=False):
+def _status_bar(ctx, clock="12:47", dark_bg=False):
     col = "#EAECEF" if dark_bg else "#2A2A2A"
     bg_fill = "#10131C" if dark_bg else "#F3EFE6"
-    text(ctx, clock, -234, -422, 28, col, align="left")
+    text(ctx, str(clock).translate(str.maketrans("०१२३४५६७८९", "0123456789")), -234, -422, 28, col, align="left")
     # Signal bars
     for i in range(4):
         bh = 7 + i * 4
@@ -208,14 +208,10 @@ def _typed(lines, n_chars):
     return out
 
 
-def _hindi_digits(s):
-    return str(s).translate(str.maketrans("0123456789", "०१२३४५६७८९"))
-
-
 def insert_phone_order(ctx, T, lines=(), typed=999.0, flat_pulse=0.0, ring=0.0, shake=0.0,
                        skin="#A46E4E", sleeve="#1F5F7A", clock="12:47", dim=0.0, tap=0.0, press=0.0,
                        size=33, step=52):
-    """Delivery-app order card for Flat 304 in clean Hindi Devanagari."""
+    """Delivery-app order card for Flat 304 in clean Hindi Devanagari with 0-9 numerical digits."""
     _backdrop(ctx, T)
     if ring > 0.01:
         he.draw_shockwave_rings(ctx, 960, 300, (T * 1.3) % 1.0, color_hex="#FFD166", ring_count=3)
@@ -223,7 +219,7 @@ def insert_phone_order(ctx, T, lines=(), typed=999.0, flat_pulse=0.0, ring=0.0, 
     sdy = math.cos(T * 53.0) * 5 * shake
     _phone_back_cradle(ctx, skin, sleeve, cx=960, cy=548, tilt=-0.04, scale=1.0, shake_dx=sdx, shake_dy=sdy)
     _phone(ctx, T, shake=shake, tilt=-0.04)
-    _status_bar(ctx, _hindi_digits(clock), dark_bg=False)
+    _status_bar(ctx, clock, dark_bg=False)
 
     # Top delivery header
     rect(ctx, -274, -400, 548, 86, "#E4572E", 0.0)
@@ -235,7 +231,7 @@ def insert_phone_order(ctx, T, lines=(), typed=999.0, flat_pulse=0.0, ring=0.0, 
     ctx.fill_preserve()
     ink(ctx, 3.0)
 
-    text(ctx, "फ़्लैट ३०४", 0, -168, 82 + 8 * flat_pulse, "#1E1E1E")
+    text(ctx, "फ़्लैट 304", 0, -168, 82 + 8 * flat_pulse, "#1E1E1E")
     text(ctx, "शांति निवास  •  तीसरी मंज़िल", 0, -104, 27, "#5E5E5E", bold=False)
     rect(ctx, -202, -72, 404, 3, "#E0DCD2", 0.0)
     text(ctx, "ग्राहक का संदेश :", -200, -28, 25, "#7A7A7A", align="left")
@@ -288,14 +284,14 @@ def insert_phone_order(ctx, T, lines=(), typed=999.0, flat_pulse=0.0, ring=0.0, 
     he.draw_vignette(ctx, VW, VH, strength=0.62)
 
 
-def insert_phone_call(ctx, T, state="calling", label="फ़्लैट ३०४", voice=0.0, pulse=0.0,
-                      skin="#A46E4E", sleeve="#1F5F7A", avatar="३०४"):
-    """Call screen in Hindi Devanagari. state: calling | connected | ended | off."""
+def insert_phone_call(ctx, T, state="calling", label="फ़्लैट 304", voice=0.0, pulse=0.0,
+                      skin="#A46E4E", sleeve="#1F5F7A", avatar="304"):
+    """Call screen in Hindi Devanagari with 0-9 numerical digits."""
     _backdrop(ctx, T, top="#070910", bottom="#10131C", rain=0.35)
     _phone_back_cradle(ctx, skin, sleeve, cx=960, cy=548, tilt=-0.04, scale=1.0)
     _phone(ctx, T, shake=0.0, tilt=-0.04)
     rect(ctx, -274, -470, 548, 940, "#10131C", 0.0)
-    _status_bar(ctx, "१२:४९", dark_bg=True)
+    _status_bar(ctx, "12:49", dark_bg=True)
 
     circle(ctx, 0, -246, 92, "#242A36", 3.0)
     text(ctx, avatar, 0, -222, 64 if len(avatar) <= 4 else 48, "#EAECEF")
@@ -356,7 +352,7 @@ def insert_photo(ctx, T, megha, man, holder=None):
     _phone_back_cradle(ctx, h_skin, h_sleeve, cx=960, cy=548, tilt=0.03, scale=1.02)
     _phone(ctx, T, tilt=0.03, cx=960, cy=548, scale=1.02)
     rect(ctx, -274, -470, 548, 940, "#10131C", 0.0)
-    _status_bar(ctx, "०९:१२", dark_bg=True)
+    _status_bar(ctx, "09:12", dark_bg=True)
 
     # Clean Hindi gallery top bar
     text(ctx, "‹  फ़ोटो", -232, -372, 30, "#EAECEF", align="left")
@@ -688,7 +684,7 @@ def card_title(ctx, T, dur=3.0):
     text(ctx, "खुला", 156, 415, 196, "#E63946", alpha=a1, align="left", outline=14)
     text(ctx, "दरवाज़ा", 156, 635, 196, "#F1EBDD", alpha=a2, align="left", outline=14)
     rect(ctx, 158, 696, 520 * a3, 10, "#E63946", 0.0, alpha=a3)
-    text(ctx, "भाग १", 158, 792, 72, "#F1EBDD", alpha=a3, align="left", outline=6)
+    text(ctx, "भाग 1", 158, 792, 72, "#F1EBDD", alpha=a3, align="left", outline=6)
     draw_rain(ctx, VW, VH, T, intensity=0.8, alpha=0.16, seed=31)
     he.draw_vignette(ctx, VW, VH, strength=0.70)
 

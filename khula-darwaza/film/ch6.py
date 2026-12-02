@@ -84,7 +84,7 @@ def build(F):
            cam=[(s(160), 800, 560, 1.2), (e(160), 1050, 580, 1.35)],
            args=dict(mode="dark", cloth=1.0, cloth_sway=0.3, moon=1.0))
     F.shot(161, 161, set="flat304", name="halke-kadam", actors=dict(megha=mg),
-           cam=[(s(161), 1250, 860, 2.4), (e(161), 1400, 860, 2.6)],
+           cam=[(s(161), 1050, 610, 1.06), (e(161), 1290, 620, 1.12)],
            args=dict(mode="dark", cloth=1.0, cloth_sway=0.3, moon=1.0))
     F.shot(162, 163, insert=I.insert_tap, name="paani-ki-aawaz",
            args=dict(flow=[(s(162), 0.25), (s(163), 1.0), (e(163), 1.0)]),

@@ -9,15 +9,22 @@ OUT_ZIP = os.path.join(REPO, "dataset.zip")
 FONT_CANDIDATES = ["/tmp/dataset_assets/fonts", "/tmp/fonts", "/home/user/fonts"]
 WHEEL_CANDIDATES = ["/tmp/dataset_assets/wheels", "/tmp/pkg_check"]
 
-README = """# KHULA DARWAZA (Part 1) — Kaggle Dual-T4 GPU Render Dataset (v2 Clean Hindi Edition)
+README = """# KHULA DARWAZA (Part 1) — Kaggle Dual-T4 GPU Render Dataset (v3 Character Acting Edition)
 
-Attach this dataset to `khula-darwaza-kaggle-t4x2.ipynb` on Kaggle with Accelerator set to **GPU T4 x2**.
+Attach this dataset to `khula-darwaza-kaggle-t4x2.ipynb` on Kaggle with Accelerator set to **GPU T4 x2**. The renderer keeps the original bottom Roman-Hinglish captions enabled by default (`KHULA_CAPTIONS=1`).
 
 ## Contents
-- `khula-darwaza/`: Storyboard (`film/ch1.py`–`ch8.py`), director with smooth pose blending, HarfBuzz/Pillow Hindi Devanagari typography (`common.py`), inserts (`inserts.py`), sets (`sets.py`), procedural SFX, voiceover (`audio/voiceover.mp3`), `timing.json`, and `lipsync.json`.
-- `manish-the-tech-horror-studio/scripts/`: Upgraded v11 2D anatomical puppet & vector engine (`horror_engine.py`, `helper.js`) with 5-finger articulated hands, 2-segment limbs, and Dual-GPU `h264_nvenc` support.
-- `fonts/`: Bundled `Noto Sans Devanagari`, `Noto Sans`, `Liberation Serif`, and `Tinos` TTF fonts for HarfBuzz/Pillow Hindi Devanagari shaping.
+- `khula-darwaza/`: Eight-chapter storyboard, script-time keyframe director, continuous RMS plus six-viseme mouth channels, Hindi Devanagari text, captions, sets, inserts, audio, timing and lip-sync data.
+- `manish-the-tech-horror-studio/scripts/`: Articulated 2D character rig with ground-locked walk/run foot IK, momentum-driven body/prop motion, expressive jaw/eyes, five-finger gesture/grip shapes and Dual-GPU `h264_nvenc` support.
+- `fonts/`: Bundled `Noto Sans Devanagari`, `Noto Sans`, `Liberation Serif`, and `Tinos` TTF fonts for accurate Hindi shaping and matching bottom captions.
 - `wheels/`: Offline Python wheels (`cairocffi`, `soundfile`, `cffi`, `pycparser`) for Python 3.10–3.13.
+
+The Kaggle setup verifies the FFmpeg `ass` filter/libass, Pillow's `features.check('raqm')`, and the `libfribidi.so.0` runtime name before rendering.
+
+The QC cell builds one labeled contact sheet per batch of samples: every authored shot's entry/developed pose/exit,
+each alternate-reverse cut, timed knock/pulse/shake/flash/voice cues, actor acting keys (pose, emotion, facing,
+posture, head/gaze, tremble, visibility), on-screen dialogue line start/mid/end for lip-sync, vehicle motion keys,
+the full release/fall/impact arc of dropping props, and every chapter-card caption tail.
 """
 
 

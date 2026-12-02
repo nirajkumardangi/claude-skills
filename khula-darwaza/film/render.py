@@ -45,7 +45,7 @@ FINAL = os.environ.get("KHULA_FINAL_MP4") or os.path.join(ROOT, "khula-darwaza-p
 FONTS_DIR = os.environ.get("HORROR_FONTS_DIR") or (
     os.path.join(REPO, "fonts") if os.path.isdir(os.path.join(REPO, "fonts")) else None
 )
-CAPTIONS_DEFAULT = os.environ.get("KHULA_CAPTIONS", "0").strip().lower() in ("1", "true", "yes")
+CAPTIONS_DEFAULT = os.environ.get("KHULA_CAPTIONS", "1").strip().lower() not in ("0", "false", "no")
 
 
 def _candidate_ffmpegs():
@@ -90,8 +90,8 @@ def detect_gpus():
 
 def _has_raqm():
     try:
-        from PIL import ImageFont
-        return bool(getattr(ImageFont.core, "HAVE_RAQM", False))
+        from PIL import features
+        return bool(features.check("raqm"))
     except Exception:
         return False
 

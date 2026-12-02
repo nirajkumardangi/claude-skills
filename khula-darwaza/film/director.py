@@ -43,49 +43,122 @@ class Track:
     def _sorted(self):
         return sorted(self.keys, key=lambda k: k[0])
 
-    def eval(self, T):
+    def eval(self, t):
+        """Evaluate a smooth keyframe track and return pose, velocity, acceleration and gait phase."""
         keys = self._sorted()
         state = dict(self.default)
         prev_pose = state.get("pose")
         cur_pose = prev_pose
         pose_change_t = None
-        for t, d in keys:
-            if t <= T + 1e-9:
+        for key_t, d in keys:
+            if key_t <= t + 1e-9:
                 if "pose" in d and d["pose"] != cur_pose:
-                    prev_pose = cur_pose
-                    cur_pose = d["pose"]
-                    pose_change_t = t
+                    prev_pose, cur_pose, pose_change_t = cur_pose, d["pose"], key_t
                 for k, v in d.items():
                     if not _is_num(v):
                         state[k] = v
         if pose_change_t is not None and prev_pose and prev_pose != cur_pose:
             state["_prev_pose"] = prev_pose
-            state["_pose_blend"] = max(0.0, min(1.0, (T - pose_change_t) / 0.24))
+            state["_pose_blend"] = max(0.0, min(1.0, (t - pose_change_t) / 0.24))
         else:
             state["_prev_pose"] = None
             state["_pose_blend"] = 1.0
-        names = set()
-        for t, d in keys:
-            for k, v in d.items():
-                if _is_num(v):
-                    names.add(k)
-        for k in names:
-            prev = nxt = None
-            for t, d in keys:
-                if k in d and _is_num(d[k]):
-                    if t <= T + 1e-9:
-                        prev = (t, d[k])
-                    elif nxt is None:
-                        nxt = (t, d[k])
-            if prev is None and nxt is None:
+
+        names = {k for _, d in keys for k, v in d.items() if _is_num(v)}
+        spans = {}
+        for name in names:
+            pairs = [(kt, d[name]) for kt, d in keys if name in d and _is_num(d[name])]
+            before = next((p for p in reversed(pairs) if p[0] <= t + 1e-9), None)
+            after = next((p for p in pairs if p[0] > t + 1e-9), None)
+            if before is None and after is None:
                 continue
-            if prev is None:
-                state[k] = nxt[1]
-            elif nxt is None:
-                state[k] = prev[1]
+            if before is None:
+                state[name] = after[1]
+                spans[name] = (None, after)
+            elif after is None:
+                state[name] = before[1]
+                spans[name] = (before, None)
             else:
-                u = (T - prev[0]) / max(1e-6, nxt[0] - prev[0])
-                state[k] = prev[1] + (nxt[1] - prev[1]) * ease(u)
+                dt = max(1e-6, after[0] - before[0])
+                u = max(0.0, min(1.0, (t - before[0]) / dt))
+                sm = ease(u)
+                state[name] = before[1] + (after[1] - before[1]) * sm
+                spans[name] = (before, after)
+
+        def _derivatives(name):
+            pair = spans.get(name)
+            if not pair or pair[0] is None or pair[1] is None:
+                return 0.0, 0.0
+            p0, p1 = pair
+            dt = max(1e-6, p1[0] - p0[0])
+            u = (t - p0[0]) / dt
+            if not 0.0 < u < 1.0:
+                return 0.0, 0.0
+            delta = p1[1] - p0[1]
+            # The same cubic smoothstep used for position gives continuous zero-velocity endpoints.
+            return delta * (6.0 * u * (1.0 - u)) / dt, delta * (6.0 - 12.0 * u) / (dt * dt)
+
+        vx, ax = _derivatives("x")
+        vy, ay = _derivatives("y")
+        state["vx"], state["vy"], state["ax"], state["ay"] = vx, vy, ax, ay
+
+        # Integrate absolute travel only through explicitly walking/running spans; stops preserve phase.
+        x_keys = [(kt, d["x"]) for kt, d in keys if "x" in d and _is_num(d["x"])]
+        def _posture_at(at):
+            value = self.default.get("posture", "standing")
+            for kt, d in keys:
+                if kt <= at + 1e-9 and "posture" in d:
+                    value = d["posture"]
+                elif kt > at:
+                    break
+            return value
+        walk_distance = 0.0
+        for (ta, xa), (tb, xb) in zip(x_keys, x_keys[1:]):
+            if ta >= t or _posture_at(ta + 1e-7) not in ("walking", "running"):
+                continue
+            u = 1.0 if t >= tb else max(0.0, min(1.0, (t - ta) / max(1e-6, tb - ta)))
+            walk_distance += abs(xb - xa) * ease(u)
+        state["walk_distance"] = walk_distance
+
+        # A short inertial settle follows a walk/run stop; sign is local-forward for the rig.
+        facing_sign = -1.0 if state.get("facing") == "left" else 1.0
+        stop_settle = 0.0
+        posture_before = self.default.get("posture", "standing")
+        for key_t, d in keys:
+            if key_t <= t and "posture" in d:
+                if posture_before in ("walking", "running") and d["posture"] not in ("walking", "running"):
+                    dt = t - key_t
+                    if 0.0 <= dt < 0.85:
+                        # The first beat carries momentum forward, followed by a damped counter-settle.
+                        prior_x = [(xt, xv) for xt, xv in x_keys if xt <= key_t + 1e-9]
+                        direction = 1.0
+                        if len(prior_x) >= 2:
+                            direction = 1.0 if prior_x[-1][1] >= prior_x[-2][1] else -1.0
+                        stop_settle = direction * facing_sign * math.exp(-dt / 0.34) * math.sin(dt * math.tau / 0.48)
+                posture_before = d["posture"]
+        state["stop_settle"] = stop_settle
+
+        # Smooth 2.5D turn: horizontal foreshortening passes through a narrow profile, not a hard mirror pop.
+        if "turn_scale" not in names:
+            current_facing = self.default.get("facing", "right")
+            turn_scale = -1.0 if current_facing == "left" else 1.0
+            for key_t, d in keys:
+                if "facing" in d:
+                    next_facing = d["facing"]
+                    if next_facing != current_facing:
+                        start = key_t - 0.18
+                        u = max(0.0, min(1.0, (t - start) / 0.36))
+                        if 0.0 < u < 1.0:
+                            a = -1.0 if current_facing == "left" else 1.0
+                            b = -1.0 if next_facing == "left" else 1.0
+                            turn_scale = a + (b - a) * ease(u)
+                        elif t >= key_t + 0.18:
+                            turn_scale = -1.0 if next_facing == "left" else 1.0
+                        elif t < start:
+                            pass
+                    current_facing = next_facing
+            state["turn_scale"] = turn_scale
+
         return state
 
     def walk(self, t0, t1, x, y=None, pose=None, end_posture="standing", facing=None, **extra):
@@ -129,6 +202,97 @@ def build_mouth_states(frames):
 
 
 _MOUTH = ("closed", "half", "open")
+_VIS_VOWELS = {
+    "अ": "eh", "आ": "aa", "इ": "ee", "ई": "ee", "उ": "oh", "ऊ": "oh",
+    "ऋ": "ee", "ए": "eh", "ऐ": "eh", "ओ": "oh", "औ": "oh",
+    "ा": "aa", "ि": "ee", "ी": "ee", "ु": "oh", "ू": "oh", "ृ": "ee",
+    "े": "eh", "ै": "eh", "ो": "oh", "ौ": "oh", "ॅ": "eh", "ॉ": "oh",
+}
+_BILABIALS = set("पफबभम")
+_DEV_CONSONANTS = set(chr(c) for c in range(0x0915, 0x093A))
+_VIRAMA = "\u094d"
+
+
+def _script_viseme_tokens(text):
+    """Approximate Hindi grapheme-to-mouth classes when the RMS track has no phoneme labels."""
+    tokens = []
+    i = 0
+    text = str(text or "")
+    while i < len(text):
+        ch = text[i]
+        if ch.isspace() or ch in "।,;:!?—–-\"'“”‘’()[]{}":
+            if ch in "।,;:!?":
+                tokens.append(("closed", 0.4))
+            i += 1
+            continue
+        if ch in _DEV_CONSONANTS:
+            base = ch
+            i += 1
+            # Treat conjunct consonants as one visible beat, then use any following matra for vowel shape.
+            while i < len(text) and text[i] == _VIRAMA:
+                i += 1
+                if i < len(text) and text[i] in _DEV_CONSONANTS:
+                    i += 1
+            vowel = "eh"
+            if i < len(text) and text[i] in _VIS_VOWELS and ord(text[i]) in range(0x093E, 0x094D):
+                vowel = _VIS_VOWELS[text[i]]
+                i += 1
+            label = "mbp" if base in _BILABIALS else vowel
+            tokens.append((label, 1.0 if vowel in ("aa", "oh") else 0.78))
+            continue
+        if ch in _VIS_VOWELS:
+            tokens.append((_VIS_VOWELS[ch], 0.9 if _VIS_VOWELS[ch] in ("aa", "oh") else 0.72))
+        elif ch.isalpha():
+            low = ch.lower()
+            tokens.append(({"a": "aa", "e": "eh", "i": "ee", "o": "oh", "u": "oh"}.get(low, "eh"), 0.75))
+        i += 1
+    return tokens or [("closed", 1.0)]
+
+
+def build_text_visemes(sentences, frame_count, fps=FPS):
+    """Distribute six viseme labels over aligned clause spans using the Hindi script's syllable order."""
+    out = ["closed"] * frame_count
+    for sentence in sentences:
+        clauses = sentence.get("clauses") or [{"text": sentence.get("text", ""),
+                                                "start": sentence.get("start", 0.0),
+                                                "end": sentence.get("end", 0.0)}]
+        for clause in clauses:
+            a, b = float(clause.get("start", 0.0)), float(clause.get("end", 0.0))
+            if b <= a:
+                continue
+            tokens = _script_viseme_tokens(clause.get("text", ""))
+            weights = [max(0.2, w) for _, w in tokens]
+            total = sum(weights)
+            first = max(0, int(math.floor(a * fps)))
+            last = min(frame_count, int(math.ceil(b * fps)))
+            for fi in range(first, last):
+                u = max(0.0, min(0.999999, ((fi / fps) - a) / (b - a)))
+                target = u * total
+                accum = 0.0
+                for (label, _), weight in zip(tokens, weights):
+                    accum += weight
+                    if target < accum:
+                        out[fi] = label
+                        break
+    return out
+
+
+def build_lipsync_channels(frames, text_visemes):
+    """Smooth the source RMS into a continuous jaw envelope and combine it with text-derived visemes."""
+    raw = [max(0.0, min(1.0, float(f.get("amp", 0.0)))) for f in frames]
+    channels = []
+    env = 0.0
+    for i, value in enumerate(raw):
+        left = raw[max(0, i - 1)]
+        right = raw[min(len(raw) - 1, i + 1)] if raw else value
+        target = (left + 2.0 * value + right) * 0.25
+        coeff = 0.78 if target > env else 0.46
+        env += (target - env) * coeff
+        viseme = text_visemes[i] if i < len(text_visemes) else "closed"
+        if env < 0.035:
+            viseme = "closed"
+        channels.append({"amp": max(0.0, min(1.0, env)), "viseme": viseme})
+    return channels
 
 
 class Shot:
@@ -196,7 +360,9 @@ class Film:
         data = json.load(open(timing_path, encoding="utf-8"))
         self.sent = data["sentences"]
         self.starts = [s["start"] for s in self.sent]
-        self.lips = build_mouth_states(json.load(open(lipsync_path, encoding="utf-8"))["frames"])
+        raw_frames = json.load(open(lipsync_path, encoding="utf-8"))["frames"]
+        text_visemes = build_text_visemes(self.sent, len(raw_frames), FPS)
+        self.lips = build_lipsync_channels(raw_frames, text_visemes)
         self.cast = cast
         self.speakers = speakers
         self.speak_from = dict(speak_from or {})      # sentence -> index of the clause where the quote starts
@@ -272,9 +438,13 @@ class Film:
         i = bisect.bisect_right(self.starts, t + 1e-9) - 1
         return i if i >= 0 else 0
 
+    def _lip_sample(self, t):
+        idx = max(0, min(len(self.lips) - 1, int(round(t * FPS)))) if self.lips else -1
+        return self.lips[idx] if idx >= 0 else {"amp": 0.0, "viseme": "closed"}
+
     def mouth(self, t):
-        idx = int(round(t * FPS))
-        return _MOUTH[self.lips[idx]] if 0 <= idx < len(self.lips) else "closed"
+        amp = self._lip_sample(t)["amp"]
+        return "closed" if amp < 0.08 else ("half" if amp < 0.38 else "open")
 
     # ---- drawing ---------------------------------------------------------------------------
     def vignette(self, ctx):
@@ -284,27 +454,76 @@ class Film:
         ctx.set_source_surface(self._vig, 0, 0)
         ctx.paint()
 
-    def _actor_state(self, shot, name, T):
-        st = shot.actors[name].eval(T)
+    def _actor_state(self, shot, name, t):
+        st = shot.actors[name].eval(t)
         if st.get("x") is None or st.get("y") is None:
             raise ValueError(f"actor '{name}' in shot '{shot.name}' has no x/y: x={st.get('x')} y={st.get('y')}")
+        scale = max(0.01, float(st.get("scale", 1.0)))
         if st.get("on_stairs"):
             st["y"] = S.stair_y(st["x"]) + 14 + st.get("floor_dy", 0.0)
+            st["vy"] = (S.stair_y(st["x"] + 0.5) - S.stair_y(st["x"] - 0.5)) * st.get("vx", 0.0)
+        if st.get("posture") == "walking" and abs(st.get("vx", 0.0)) / scale >= 155.0:
+            st["posture"] = "running"
+        stride = 82.0 if st.get("posture") == "running" else 70.0
+        st["walk_phase"] = math.tau * st.get("walk_distance", 0.0) / (scale * stride)
+        facing_sign = -1.0 if st.get("facing") == "left" else 1.0
+        st["move_sign"] = 1.0 if st.get("vx", 0.0) * facing_sign >= 0.0 else -1.0
         return st
 
-    def _mouth_for(self, name, st, t_script):
-        mouth = st.get("mouth", "auto")
-        if mouth != "auto":
-            return mouth
+    def _speaker_window(self, sentence_idx, name):
+        if self.speakers.get(sentence_idx) != name:
+            return None
+        sentence = self.sent[sentence_idx]
+        start = float(sentence["start"])
+        if sentence_idx in self.speak_from:
+            clause_idx = self.speak_from[sentence_idx]
+            clauses = sentence.get("clauses", [])
+            if 0 <= clause_idx < len(clauses):
+                start = float(clauses[clause_idx]["start"])
+        return start, float(sentence["end"])
+
+    def _speech_for(self, name, st, t_script, shot):
+        manual = st.get("mouth", "auto")
+        if manual != "auto":
+            amount = {"closed": 0.0, "mbp": 0.0, "half": 0.34, "ee": 0.28,
+                      "eh": 0.48, "oh": 0.58, "aa": 0.86, "open": 0.82}.get(manual, 0.0)
+            return dict(mouth_state="closed" if amount < 0.1 else ("half" if amount < 0.4 else "open"),
+                        mouth_open=amount, speech_amp=0.0, viseme=manual if manual in ("closed", "mbp", "ee", "eh", "aa", "oh") else "auto",
+                        is_speaking=False, listener_react=0.0)
+
         si = self.sentence_at(t_script)
-        s = self.sent[si]
-        if self.speakers.get(si) == name:
-            t0 = s["start"]
-            if si in self.speak_from:
-                t0 = s["clauses"][self.speak_from[si]]["start"]
-            if t0 - 0.10 <= t_script <= s["end"] + 0.10:
-                return self.mouth(t_script)
-        return "closed"
+        win = self._speaker_window(si, name)
+        if win and win[0] - 0.03 <= t_script <= win[1] + 0.025:
+            start, end = win
+            sample = self._lip_sample(t_script)
+            attack = ease(max(0.0, min(1.0, (t_script - start) / 0.065)) )
+            release = ease(max(0.0, min(1.0, (end - t_script) / 0.075)) )
+            amp = sample["amp"] * min(attack, release)
+            viseme = sample["viseme"] if amp >= 0.035 else "closed"
+            if viseme in ("closed", "mbp"):
+                mouth_open = min(0.08, amp * 0.40)
+            else:
+                mouth_open = amp
+            return dict(mouth_state="closed" if amp < 0.08 else ("half" if amp < 0.38 else "open"),
+                        mouth_open=mouth_open, speech_amp=amp, viseme=viseme,
+                        is_speaking=(start <= t_script <= end), listener_react=0.0)
+
+        listener = 0.0
+        if len(shot.actors) > 1:
+            for other in shot.actors:
+                if other == name:
+                    continue
+                other_win = self._speaker_window(si, other)
+                if other_win and other_win[0] - 0.03 <= t_script <= other_win[1] + 0.025:
+                    phrase_phase = (t_script - other_win[0]) / max(0.08, other_win[1] - other_win[0])
+                    listener = 0.28 + 0.25 * (0.5 + 0.5 * math.sin(math.pi * phrase_phase))
+                    break
+        return dict(mouth_state="closed", mouth_open=0.0, speech_amp=0.0, viseme="closed",
+                    is_speaking=False, listener_react=listener)
+
+    def _mouth_for(self, name, st, t_script):
+        """Compatibility helper for callers that only need a coarse mouth label."""
+        return self._speech_for(name, st, t_script, type("ShotActors", (), {"actors": {name: None}})())["mouth_state"]
 
     def to_screen(self, shot, t, x, y):
         """Stage coordinates -> screen coordinates for the shot's camera at script time t."""
@@ -314,41 +533,69 @@ class Film:
         cam.clamp()
         return ((x - cam.x) * cam.zoom + VW / 2, (y - cam.y) * cam.zoom + VH / 2)
 
-    def _draw_actor(self, ctx, shot, name, T, t_script):
-        st = self._actor_state(shot, name, T)
+    def _draw_actor(self, ctx, shot, name, t_script):
+        st = self._actor_state(shot, name, t_script)
         if not st.get("visible", True):
             return
-        mouth = self._mouth_for(name, st, t_script)
+        speech = self._speech_for(name, st, t_script, shot)
         dna = {k: v for k, v in self.cast[name].items() if k not in ACTOR_DEFAULTS}
         he.draw_full_body_puppet_34(
-            ctx, st["x"], st["y"], scale=st["scale"], t=T, facing=st["facing"], posture=st["posture"],
-            pose=st["pose"], prop=st["prop"], mouth_state=mouth, emotion=st["emotion"],
-            walk_phase=st["x"] / (st["scale"] * 26.0), back_view=st["back_view"],
+            ctx, st["x"], st["y"], scale=st["scale"], t=t_script,
+            facing=st["facing"], turn_scale=st.get("turn_scale"), posture=st["posture"],
+            pose=st["pose"], prop=st["prop"], mouth_state=speech["mouth_state"],
+            mouth_open=speech["mouth_open"], speech_amp=speech["speech_amp"],
+            viseme=speech["viseme"], is_speaking=speech["is_speaking"],
+            listener_react=speech["listener_react"], emotion=st["emotion"],
+            walk_phase=st["walk_phase"], move_sign=st["move_sign"],
+            vx=st.get("vx", 0.0), vy=st.get("vy", 0.0), ax=st.get("ax", 0.0), ay=st.get("ay", 0.0),
+            stop_settle=st.get("stop_settle", 0.0), head_pitch=st.get("head_pitch", 0.0),
+            head_tilt=st.get("head_tilt", 0.0), back_view=st["back_view"],
             eyes_closed=st["eyes_closed"], tremble=st["tremble"], sweat=st["sweat"], tears=st["tears"],
             red_eyes=st["red_eyes"], cast_shadow=st["cast_shadow"],
             prev_pose=st.get("_prev_pose"), pose_blend=st.get("_pose_blend", 1.0), **dna)
 
-    def _draw_props(self, ctx, shot, T, front):
+    def _draw_props(self, ctx, shot, t, front):
         for p in shot.props:
             if p.get("front", False) != front:
                 continue
-            if not (p.get("t0", -1e9) <= T < p.get("t1", 1e9)):
+            if not (p.get("t0", -1e9) <= t < p.get("t1", 1e9)):
                 continue
 
             def val(k, default=None):
                 v = p.get(k, default)
-                return v.eval(T)[k] if isinstance(v, Track) else v
+                return v.eval(t)[k] if isinstance(v, Track) else v
+            def motion(k):
+                v = p.get(k)
+                return v.eval(t) if isinstance(v, Track) else {}
             x, y, sc = val("x", 0.0), val("y", 0.0), val("scale", 1.0)
+            x_motion = motion("x")
+            vx, ax = x_motion.get("vx", 0.0), x_motion.get("ax", 0.0)
+            rot = float(val("rot", 0.0) or 0.0)
             drop = p.get("drop")
             if drop:
                 y_from, dur = drop
-                u = max(0.0, min(1.0, (T - p.get("t0", T)) / dur))
-                y = y_from + (y - y_from) * (u * u)
+                t0 = float(p.get("t0", t))
+                elapsed = max(0.0, t - t0)
+                u = max(0.0, min(1.0, elapsed / max(1e-4, dur)))
+                target_y = y
+                if u < 1.0:
+                    y = y_from + (target_y - y_from) * (u * u)
+                else:
+                    settle_t = elapsed - dur
+                    # A small damped rebound absorbs impact instead of freezing the bag at first contact.
+                    y = target_y - 9.0 * math.exp(-settle_t * 8.5) * abs(math.sin(settle_t * 11.0))
+                    rot += 0.12 * math.exp(-settle_t * 7.0) * math.sin(settle_t * 10.5)
+            if p["type"] == "bag":
+                rot += max(-0.24, min(0.24, -vx / 2800.0 - ax / 4200.0))
             kind = p["type"]
             if kind == "bag":
-                draw_bag(ctx, x, y, scale=sc, color=p.get("color", "#E4572E"))
+                ctx.save()
+                ctx.translate(x, y)
+                ctx.rotate(rot)
+                draw_bag(ctx, 0.0, 0.0, scale=sc, color=p.get("color", "#E4572E"))
+                ctx.restore()
             elif kind == "bike":
-                draw_bike(ctx, x, y, scale=sc, body=p.get("body", "#B23A2E"), t=T, light=val("light", 0.0),
+                draw_bike(ctx, x, y, scale=sc, body=p.get("body", "#B23A2E"), t=t, light=val("light", 0.0),
                           facing=p.get("facing", "right"), exhaust=val("exhaust", 0.0))
             elif kind == "stool":
                 draw_stool(ctx, x, y)
@@ -373,20 +620,21 @@ class Film:
             elif kind == "slip":
                 ctx.save()
                 ctx.translate(x, y)
-                ctx.rotate(p.get("rot", -0.2))
+                ctx.rotate(rot if rot else -0.2)
                 rect(ctx, -24 * sc, -16 * sc, 48 * sc, 32 * sc, "#F1EBDD", 2.4)
                 ctx.restore()
 
-    def _draw_vehicle(self, ctx, v, T):
-        st = v.eval(T)
+    def _draw_vehicle(self, ctx, v, t):
+        st = v.eval(t)
         if not st.get("visible", True):
             return
-        draw_bike(ctx, st["x"], st["y"], scale=st["scale"], body=st["body"], t=T, light=st["light"],
+        # Vehicle keyframes and their continuous exhaust/light animation share the script clock.
+        draw_bike(ctx, st["x"], st["y"], scale=st["scale"], body=st["body"], t=t, light=st["light"],
                   facing=st["facing"], exhaust=st["exhaust"])
 
     def render_script(self, ctx, t, T=None):
-        """Render the film at script time t (T = animation clock, defaults to t)."""
-        T = t if T is None else T
+        """Render keyed acting at script time t; T is reserved for continuous ambient set motion."""
+        ambient_t = t if T is None else T
         shot = self.shot_at(t)
         ctx.save()
         ctx.set_source_rgba(0, 0, 0, 1)
@@ -416,21 +664,21 @@ class Film:
         cam.x, cam.y, cam.zoom, cam.shake_x, cam.shake_y = c["x"], c["y"], c["zoom"], sx, sy
         cam.apply(ctx)
         spec = S.SETS[shot.set]
-        spec["draw"](ctx, T, **args)
+        spec["draw"](ctx, ambient_t, **args)
         for v in shot.vehicles:
             if v.default.get("rider") is None:
-                self._draw_vehicle(ctx, v, T)
-        self._draw_props(ctx, shot, T, front=False)
-        order = sorted(shot.actors.keys(), key=lambda n: (self._actor_state(shot, n, T)["y"], n))
+                self._draw_vehicle(ctx, v, t)
+        self._draw_props(ctx, shot, t, front=False)
+        order = sorted(shot.actors.keys(), key=lambda n: (self._actor_state(shot, n, t)["y"], n))
         riders = {v.default.get("rider"): v for v in shot.vehicles if v.default.get("rider")}
         for layer in ("back", "front"):
             for name in order:
-                st = self._actor_state(shot, name, T)
+                st = self._actor_state(shot, name, t)
                 if st.get("layer", "back") != layer or not st.get("visible", True):
                     continue
-                if name in riders and riders[name].eval(T).get("visible", True):
-                    v = riders[name].eval(T)
-                    self._draw_vehicle(ctx, riders[name], T)
+                if name in riders and riders[name].eval(t).get("visible", True):
+                    v = riders[name].eval(t)
+                    self._draw_vehicle(ctx, riders[name], t)
                     B = v["scale"]
                     P = B * 0.78                      # scaled cleanly to motorcycle frame
                     sign = 1 if v["facing"] == "right" else -1
@@ -438,22 +686,30 @@ class Film:
                     st["x"] = v["x"] - sign * 58 * B   # pelvis on saddle, boots on footpegs, hands on handlebars
                     st["y"] = v["y"] - 144 * B + 122 * P
                     st["facing"] = v["facing"]
+                    st["turn_scale"] = v.get("turn_scale", -1.0 if v["facing"] == "left" else 1.0)
+                    st["vx"], st["vy"] = v.get("vx", 0.0), v.get("vy", 0.0)
+                    st["ax"], st["ay"] = v.get("ax", 0.0), v.get("ay", 0.0)
                     st["cast_shadow"] = False
                     r_pose = "riding" if st["pose"] in ("idle", "reach") else st["pose"]
-                    mouth = self._mouth_for(name, st, t)
+                    speech = self._speech_for(name, st, t, shot)
                     dna = {k: val for k, val in self.cast[name].items() if k not in ACTOR_DEFAULTS}
                     he.draw_full_body_puppet_34(
-                        ctx, st["x"], st["y"], scale=P, t=T, facing=st["facing"], posture="sitting",
-                        pose=r_pose, prop=st["prop"], mouth_state=mouth, emotion=st["emotion"],
-                        walk_phase=0.0, back_view=st["back_view"], eyes_closed=st["eyes_closed"],
-                        tremble=st["tremble"], sweat=st["sweat"], tears=st["tears"],
-                        red_eyes=st["red_eyes"], cast_shadow=False, **dna)
+                        ctx, st["x"], st["y"], scale=P, t=t, facing=st["facing"],
+                        turn_scale=st["turn_scale"], posture="sitting", pose=r_pose, prop=st["prop"],
+                        mouth_state=speech["mouth_state"], mouth_open=speech["mouth_open"],
+                        speech_amp=speech["speech_amp"], viseme=speech["viseme"],
+                        is_speaking=speech["is_speaking"], listener_react=speech["listener_react"],
+                        emotion=st["emotion"], walk_phase=0.0, vx=st["vx"], ax=st["ax"],
+                        back_view=st["back_view"], eyes_closed=st["eyes_closed"], tremble=st["tremble"],
+                        sweat=st["sweat"], tears=st["tears"], red_eyes=st["red_eyes"],
+                        cast_shadow=False, prev_pose=st.get("_prev_pose"),
+                        pose_blend=st.get("_pose_blend", 1.0), **dna)
                     continue
-                self._draw_actor(ctx, shot, name, T, t)
+                self._draw_actor(ctx, shot, name, t)
             if layer == "back" and spec.get("front"):
-                spec["front"](ctx, T, **args)
+                spec["front"](ctx, ambient_t, **args)
             if layer == "back":
-                self._draw_props(ctx, shot, T, front=True)
+                self._draw_props(ctx, shot, t, front=True)
         cam.restore(ctx)
         ctx.restore()
         self._fx(ctx, shot, t)

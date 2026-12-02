@@ -1669,8 +1669,8 @@ def _shade_hex(hex_str, factor=0.85):
     return f"#{r:02X}{g:02X}{b:02X}"
 
 
-def _draw_held_prop(ctx, prop, world_arm_rad, t=0.0):
-    """Draw a prop anchored inside the puppet's palm (between back palm and wrapped fingers)."""
+def _draw_held_prop(ctx, prop, world_arm_rad, t=0.0, prop_swing=0.0):
+    """Draw a prop in the palm with gravity-aligned glass and a damped, inertial hanging bag."""
     if prop == "ladle":
         ctx.save()
         ctx.set_source_rgba(*hex_rgba("#9AA4B0"))
@@ -1688,11 +1688,18 @@ def _draw_held_prop(ctx, prop, world_arm_rad, t=0.0):
         ctx.save()
         ctx.translate(7, 7)
         ctx.rotate(-0.34)
+        # Cool screen spill onto the gripping palm, kept restrained so it reads as light rather than a VFX flare.
+        glow = cairo.RadialGradient(0, -7, 1, 0, -7, 28)
+        glow.add_color_stop_rgba(0.0, 0.44, 0.76, 1.0, 0.32)
+        glow.add_color_stop_rgba(1.0, 0.20, 0.52, 1.0, 0.0)
+        ctx.set_source(glow)
+        ctx.arc(0, -7, 28, 0, math.tau)
+        ctx.fill()
         _ink_rect(ctx, -9, -24, 19, 37, "#161C26", lw=2.3)
-        ctx.set_source_rgba(0.62, 0.86, 1.0, 0.88)
+        ctx.set_source_rgba(0.62, 0.86, 1.0, 0.95)
         ctx.rectangle(-6.5, -20, 14, 28)
         ctx.fill()
-        ctx.set_source_rgba(1.0, 1.0, 1.0, 0.28)
+        ctx.set_source_rgba(1.0, 1.0, 1.0, 0.34)
         ctx.rectangle(-5, -18, 4, 23)
         ctx.fill()
         ctx.restore()
@@ -1743,6 +1750,16 @@ def _draw_held_prop(ctx, prop, world_arm_rad, t=0.0):
         ctx.move_to(-8, -17.5)
         ctx.line_to(10, -17.5)
         ctx.stroke()
+        # Fine, upward drifting steam in gravity space; the tea surface stays level while the wrist moves.
+        steam_alpha = 0.28 + 0.10 * (0.5 + 0.5 * math.sin(t * 1.8))
+        ctx.set_source_rgba(0.93, 0.88, 0.80, steam_alpha)
+        ctx.set_line_width(1.35)
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        for si, sx in enumerate((-3.0, 3.0)):
+            rise = (t * 16.0 + si * 9.0) % 20.0
+            ctx.move_to(sx, -19 - rise)
+            ctx.curve_to(sx - 4.0, -23 - rise, sx + 4.0, -27 - rise, sx, -31 - rise)
+            ctx.stroke()
         ctx.restore()
     elif prop == "slip":
         ctx.save()
@@ -1759,7 +1776,9 @@ def _draw_held_prop(ctx, prop, world_arm_rad, t=0.0):
     elif prop == "bag":
         ctx.save()
         ctx.translate(2, 13)
-        ctx.rotate(-world_arm_rad)  # bag hangs vertically from gripped straps
+        # Damped pendulum response lags the hand, then settles as movement stops.
+        sway = _clamp(prop_swing, -0.34, 0.34) + math.sin(t * 2.65 + 0.4) * 0.035
+        ctx.rotate(-world_arm_rad + sway)
         ctx.set_source_rgba(*hex_rgba("#232528"))
         ctx.set_line_width(3.0)
         ctx.move_to(-2, -1)
@@ -1796,7 +1815,7 @@ def _draw_held_prop(ctx, prop, world_arm_rad, t=0.0):
         ctx.restore()
 
 
-def _draw_puppet_hand(ctx, skin, ink_lw=2.8, mode="relaxed", prop="none", world_arm_rad=0.0, t=0.0):
+def _draw_puppet_hand(ctx, skin, ink_lw=2.8, mode="relaxed", prop="none", world_arm_rad=0.0, t=0.0, prop_swing=0.0):
     """
     Anatomical 5-finger puppet hand in forearm-distal coordinates:
       +Y = wrist -> fingertips (distal), +X = radial (thumb/index), -X = ulnar (little finger).
@@ -1857,21 +1876,34 @@ def _draw_puppet_hand(ctx, skin, ink_lw=2.8, mode="relaxed", prop="none", world_
         ctx.stroke()
 
     if prop != "none" or mode == "grip":
-        # 1. Back palm
+        # Palm sits behind the object; each grip has a different contact pattern instead of a generic fist.
         _palm()
-        # 2. Prop nestled inside palm
         if prop != "none":
-            _draw_held_prop(ctx, prop, world_arm_rad, t=t)
-        # 3. Four wrapped fingers clasping around prop + opposing thumb
-        curl_specs = [
-            ([(-4.6, 11.2), (-2.0, 16.5), (2.2, 15.8)], 1.65, 1.35, 0.88),
-            ([(-1.8, 12.0), (1.0, 18.0), (5.2, 16.8)],  1.85, 1.45, 0.92),
-            ([(1.2, 12.2),  (4.0, 18.4), (8.0, 16.8)],  1.95, 1.50, 0.96),
-            ([(4.0, 11.6),  (6.8, 17.4), (10.0, 15.5)], 1.85, 1.45, 1.00),
-        ]
-        for pts, w0, w1, sh in curl_specs:
-            _digit(pts, w0, w1, sh)
-        _digit([(4.2, 4.0), (9.6, 7.8), (8.6, 13.0)], 2.25, 1.75, 1.02)
+            _draw_held_prop(ctx, prop, world_arm_rad, t=t, prop_swing=prop_swing)
+        if prop == "slip":
+            # Pinch the paper at its top edge with thumb and index; other fingers stay softly curled.
+            _digit([(-4.6, 11.0), (-2.8, 15.0), (0.0, 14.6)], 1.65, 1.28, 0.90)
+            _digit([(-1.8, 12.0), (0.6, 16.0), (3.1, 15.0)], 1.80, 1.34, 0.94)
+            _digit([(1.4, 12.2), (4.1, 16.2), (6.0, 14.8)], 1.82, 1.38, 0.98)
+            _digit([(4.3, 4.0), (8.0, 8.4), (8.7, 13.0)], 2.15, 1.62, 1.02)
+            _digit([(4.5, 10.8), (7.2, 12.0), (9.2, 10.8)], 1.55, 1.18, 1.02)
+        elif prop == "phone":
+            # Three fingers support the phone; thumb and index articulate along its side bezel.
+            _digit([(-4.6, 11.0), (-3.1, 17.0), (0.2, 16.4)], 1.60, 1.30, 0.88)
+            _digit([(-1.6, 11.8), (1.6, 17.5), (4.6, 16.3)], 1.82, 1.40, 0.94)
+            _digit([(1.8, 11.8), (5.0, 17.0), (8.0, 15.3)], 1.85, 1.40, 0.98)
+            _digit([(4.0, 4.0), (8.8, 7.2), (8.5, 12.0)], 2.10, 1.60, 1.02)
+            _digit([(4.1, 10.0), (7.2, 11.6), (9.0, 10.2)], 1.55, 1.18, 1.02)
+        else:
+            curl_specs = [
+                ([(-4.6, 11.2), (-2.0, 16.5), (2.2, 15.8)], 1.65, 1.35, 0.88),
+                ([(-1.8, 12.0), (1.0, 18.0), (5.2, 16.8)],  1.85, 1.45, 0.92),
+                ([(1.2, 12.2),  (4.0, 18.4), (8.0, 16.8)],  1.95, 1.50, 0.96),
+                ([(4.0, 11.6),  (6.8, 17.4), (10.0, 15.5)], 1.85, 1.45, 1.00),
+            ]
+            for pts, w0, w1, sh in curl_specs:
+                _digit(pts, w0, w1, sh)
+            _digit([(4.2, 4.0), (9.6, 7.8), (8.6, 13.0)], 2.25, 1.75, 1.02)
         return
 
     if mode == "open":
@@ -1910,6 +1942,22 @@ def _draw_puppet_hand(ctx, skin, ink_lw=2.8, mode="relaxed", prop="none", world_
             _digit(pts, w0, w1, sh)
         _palm()
         _digit([(4.8, 4.2), (9.2, 8.2), (11.6, 13.4)], 2.20, 1.65, 1.02)
+    elif mode == "gesture":
+        # Soft conversational emphasis: relaxed fan with a naturally curled ring/little pair.
+        _palm()
+        _digit([(-4.6, 11.0), (-5.2, 15.5), (-4.8, 18.5)], 1.55, 1.22, 0.88)
+        _digit([(-1.6, 11.8), (-1.8, 16.0), (0.0, 18.4)], 1.70, 1.30, 0.93)
+        _digit([(1.6, 12.1), (2.6, 17.0), (4.1, 19.1)], 1.82, 1.36, 0.97)
+        _digit([(4.2, 11.2), (6.1, 16.2), (8.0, 19.2)], 1.75, 1.32, 1.00)
+        _digit([(4.7, 4.0), (9.0, 7.4), (10.2, 11.8)], 2.12, 1.58, 1.02)
+    elif mode == "knees_clasp":
+        # Curled, resting hand; fingers flex toward the palm instead of hanging stiffly.
+        _palm()
+        _digit([(-4.6, 11.0), (-3.1, 15.0), (-0.4, 14.2)], 1.55, 1.22, 0.88)
+        _digit([(-1.7, 11.8), (0.4, 15.8), (3.3, 14.8)], 1.72, 1.30, 0.93)
+        _digit([(1.4, 12.1), (4.0, 16.0), (6.6, 14.8)], 1.82, 1.36, 0.97)
+        _digit([(4.2, 11.2), (6.5, 15.4), (8.8, 13.8)], 1.72, 1.30, 1.00)
+        _digit([(4.8, 4.0), (8.5, 7.6), (7.4, 12.1)], 2.12, 1.58, 1.02)
     else:
         # 'relaxed' natural anatomical hand: gentle inward curve, distinct 4 fingers + thumb
         fingers = [
@@ -1939,6 +1987,8 @@ def _draw_two_segment_arm(
     cuff_color=None,
     hand_mode="relaxed",
     is_back=False,
+    wrist_deg=0.0,
+    prop_swing=0.0,
 ):
     """Organic 2-segment hinged arm with deltoid blend, forearm/sleeve taper, and 5-finger hand."""
     arm_sleeve = _shade_hex(sleeve, 0.84) if is_back else sleeve
@@ -2010,9 +2060,10 @@ def _draw_two_segment_arm(
         ctx.set_source_rgba(*hex_rgba(arm_skin))
         ctx.fill()
 
-    # 5-finger anatomical hand at wrist
+    # Independent wrist lag keeps the hand soft while the elbow and shoulder decelerate.
     ctx.translate(0, 66.5)
-    world_rad = math.radians(upper_deg + fore_deg)
+    ctx.rotate(math.radians(wrist_deg))
+    world_rad = math.radians(upper_deg + fore_deg + wrist_deg)
     _draw_puppet_hand(
         ctx,
         arm_skin,
@@ -2021,6 +2072,7 @@ def _draw_two_segment_arm(
         prop=prop,
         world_arm_rad=world_rad,
         t=t,
+        prop_swing=prop_swing,
     )
     ctx.restore()
 
@@ -2174,7 +2226,102 @@ def _draw_two_segment_leg(
     ctx.restore()
 
 
-def _resolve_pose_rig(pose, posture, prop, talk_wave, walk_phase, t):
+def _clamp(v, lo, hi):
+    return max(lo, min(hi, float(v)))
+
+
+def _sole_bottom_y(angle_deg, bare=False, sandal=False):
+    """Lowest point of the drawn sole in the foot's rotated local coordinates."""
+    a = math.radians(angle_deg)
+    sa, ca = math.sin(a), math.cos(a)
+    if bare:
+        points = [(-10, -2), (-3, 0.0), (10, 0.5), (22, -1), (14, -8.5)]
+    elif sandal:
+        points = [(-11, -3.5), (23, -3.5), (23, 0), (-11, 0)]
+    else:
+        points = [(-12.5, -3.8), (24.5, -3.8), (24.5, 0), (-12.5, 0)]
+    return max(sa * px + ca * py for px, py in points)
+
+
+def _leg_sole_y(hx, hy, thigh_deg, knee_deg, foot_deg=0.0,
+                len_thigh=86.0, len_shin=86.0, bare=False, sandal=False):
+    """Return the shoe-sole height relative to the puppet origin for a two-bone leg."""
+    a1 = math.radians(thigh_deg)
+    a2 = math.radians(thigh_deg + knee_deg)
+    kx = hx - math.sin(a1) * len_thigh
+    ky = hy + math.cos(a1) * len_thigh
+    ax = kx - math.sin(a2) * len_shin
+    ay = ky + math.cos(a2) * len_shin
+    foot_anchor_y = ay + math.cos(a2) * 9.0
+    return foot_anchor_y + _sole_bottom_y(foot_deg, bare=bare, sandal=sandal)
+
+
+def _solve_two_bone_angles(dx, dy, len_thigh=88.0, len_shin=88.0, knee_flex=8.0):
+    """Stable two-bone inverse kinematics; angles are relative to the downward vertical."""
+    r0 = math.hypot(dx, dy)
+    r = _clamp(r0, abs(len_thigh - len_shin) + 1e-3, len_thigh + len_shin - 1e-3)
+    cos_k = _clamp((r * r - len_thigh * len_thigh - len_shin * len_shin) /
+                   (2.0 * len_thigh * len_shin), -1.0, 1.0)
+    # Law of cosines sets the hinge angle required to reach the ankle exactly.
+    knee = math.acos(cos_k)
+    if knee_flex < 0.0:
+        knee = -knee
+    resultant = math.atan2(len_shin * math.sin(knee), len_thigh + len_shin * math.cos(knee))
+    target = math.atan2(-dx, dy)
+    thigh = target - resultant
+    return math.degrees(thigh), math.degrees(knee)
+
+
+def _walk_leg_target(phase, stride, phase_offset=0.0, move_sign=1.0, running=False):
+    """Four-phase stance/swing foot path with a flat planted sole and heel/toe articulation."""
+    stride = max(42.0, float(stride))
+    progress = ((phase / math.tau) * stride + phase_offset * stride) % stride
+    u = progress / stride
+    stance = 0.45 if running else 0.62
+    if u < stance:
+        rel_x = stride * 0.5 - progress
+        lift = 0.0
+        if u < 0.09:
+            foot_deg = -8.0 * (1.0 - u / 0.09)  # heel strike, then settle to flat
+        elif u > stance - 0.18:
+            toe = (u - (stance - 0.18)) / 0.18
+            foot_deg = 16.0 * (toe * toe * (3.0 - 2.0 * toe))
+        else:
+            foot_deg = 0.0
+        knee = 5.0 + (4.0 * u / stance)
+    else:
+        q = (u - stance) / (1.0 - stance)
+        q_smooth = q * q * (3.0 - 2.0 * q)
+        rel_start = stride * 0.5 - stance * stride
+        rel_x = lerp(rel_start, stride * 0.5, q_smooth)
+        lift = (34.0 if running else 22.0) * (math.sin(math.pi * q) ** 0.86)
+        foot_deg = lerp(15.0 if running else 12.0, -8.0, q_smooth)
+        knee = (26.0 if running else 14.0) + (38.0 if running else 24.0) * math.sin(math.pi * q)
+    return move_sign * rel_x, lift, foot_deg, knee
+
+
+def _grounded_walk_leg(ctx, hx, hip_y, x_target, lift, foot_deg, knee_hint,
+                       trouser_hex, skin, build_w, bare_foot, sandal, ink_lw, is_back,
+                       len_thigh=88.0, len_shin=88.0):
+    """Solve the planted/swinging ankle from a foot target so the sole never slips or penetrates."""
+    sole_y = -max(0.0, lift)
+    a1 = 0.0
+    knee = knee_hint
+    for _ in range(4):
+        a2 = math.radians(a1 + knee)
+        ankle_x = x_target + math.sin(a2) * 8.0
+        ankle_y = sole_y - math.cos(a2) * 9.0 - _sole_bottom_y(foot_deg, bare=bare_foot, sandal=sandal)
+        a1, knee = _solve_two_bone_angles(ankle_x - hx, ankle_y - hip_y,
+                                         len_thigh, len_shin, knee_hint)
+    _draw_two_segment_leg(
+        ctx, hx, hip_y, a1, knee, trouser_hex, skin, build_w=build_w,
+        len_thigh=len_thigh, len_shin=len_shin, foot_deg=foot_deg,
+        bare_foot=bare_foot, sandal=sandal, ink_lw=ink_lw, is_back=is_back,
+    )
+
+
+def _resolve_pose_rig(pose, posture, prop, talk_wave, walk_phase, t,
+                      is_speaking=False, speech_amp=0.0, listener_react=0.0):
     """Return (back_u, back_f, front_u, front_f, back_hand, front_hand, auto_prop) for any pose."""
     back_hand = "relaxed"
     front_hand = "relaxed"
@@ -2284,11 +2431,18 @@ def _resolve_pose_rig(pose, posture, prop, talk_wave, walk_phase, t):
         front_hand = "grip"
         if auto_prop == "none":
             auto_prop = "chai"
+    elif pose == "knees_clasp":
+        back_u, back_f = 34, -30
+        front_u, front_f = -30, -27
+        back_hand, front_hand = "knees_clasp", "knees_clasp"
     else:  # idle
-        if posture == "walking":
-            sway_a = math.sin(walk_phase) * 21.0
-            back_u, back_f = 16 - sway_a, -14 - max(0.0, sway_a * 0.45)
-            front_u, front_f = 12 + sway_a, -16 - max(0.0, -sway_a * 0.45)
+        if posture in ("walking", "running"):
+            run_boost = 1.35 if posture == "running" else 1.0
+            sway_a = math.sin(walk_phase) * 21.0 * run_boost
+            back_u, back_f = 16 - sway_a, -26 - max(0.0, sway_a * 0.56)
+            front_u, front_f = 12 + sway_a, -28 - max(0.0, -sway_a * 0.56)
+            if posture == "running":
+                back_hand, front_hand = "relaxed", "relaxed"
         elif posture == "sitting":
             sway_a = math.sin(t * 1.4) * 1.8
             back_u, back_f = -6 + sway_a, -38
@@ -2312,6 +2466,16 @@ def _resolve_pose_rig(pose, posture, prop, talk_wave, walk_phase, t):
 
     if auto_prop != "none":
         front_hand = "grip"
+    # A speaker uses a restrained alternating two-hand beat unless a story pose or prop owns the hands.
+    if is_speaking and auto_prop == "none" and pose in ("idle", "talking"):
+        beat = math.sin(t * 3.05 + 0.35)
+        reach = 0.5 + 0.5 * math.sin(t * 1.52 + 0.7)
+        amt = _clamp(0.22 + speech_amp * 0.78, 0.0, 1.0)
+        back_u = 8.0 - beat * 7.0 * amt
+        back_f = -32.0 - max(0.0, beat) * 13.0 * amt
+        front_u = -18.0 + beat * 10.0 * amt + reach * 4.0
+        front_f = -48.0 - max(0.0, -beat) * 17.0 * amt
+        back_hand = front_hand = "gesture"
     return back_u, back_f, front_u, front_f, back_hand, front_hand, auto_prop
 
 
@@ -2352,12 +2516,25 @@ def draw_full_body_puppet_34(
     tremble=0.0,
     prev_pose=None,
     pose_blend=1.0,
+    mouth_open=None,
+    speech_amp=None,
+    viseme="auto",
+    is_speaking=False,
+    listener_react=0.0,
+    vx=0.0,
+    vy=0.0,
+    ax=0.0,
+    ay=0.0,
+    move_sign=None,
+    stop_settle=0.0,
+    turn_scale=None,
+    head_pitch=0.0,
+    head_tilt=0.0,
 ):
     """
-    v11 Full-Body 3/4 Handcrafted Cutout Puppet:
-    Anatomically proportioned 2-segment legs & knees, 5-finger articulated hands with wrapped prop grips,
-    smooth pose blending, properly grounded sitting/floor/crouching postures, and clean facial features.
-    Anchor (x, y) is ground/floor level (feet rest at y=0).
+    v12 articulated 3/4 cutout puppet with ground-locked walk/run IK, anatomically shaped hands,
+    velocity-driven body mechanics, six-viseme jaw/lip animation, and smooth pose/facing transitions.
+    Anchor (x, y) is ground/floor level (stance shoe soles touch y=0 with no horizontal drift).
     """
     if glasses and glasses_style == "none":
         glasses_style = "round"
@@ -2387,13 +2564,31 @@ def draw_full_body_puppet_34(
             alpha=0.24,
         )
 
-    breath = math.sin(t * 2.2) * 2.0
+    if mouth_open is None:
+        mouth_open = {"closed": 0.0, "mbp": 0.0, "half": 0.34, "ee": 0.28,
+                      "eh": 0.48, "oh": 0.58, "aa": 0.92, "open": 0.82}.get(mouth_state, 0.0)
+    if speech_amp is None:
+        speech_amp = mouth_open if is_speaking else 0.0
+    speech_amp = _clamp(speech_amp, 0.0, 1.0)
+    mouth_open = _clamp(max(mouth_open, speech_amp * 0.92), 0.0, 1.0)
+    if emotion in ("surprised", "shock"):
+        mouth_open = max(mouth_open, 0.52)
+    elif emotion == "laugh":
+        mouth_open = max(mouth_open, 0.30 + 0.18 * abs(math.sin(t * 6.6)))
+    elif emotion == "scared" and not is_speaking:
+        mouth_open = max(mouth_open, 0.16)
+    if viseme in ("closed", "mbp") and emotion not in ("surprised", "shock", "laugh"):
+        mouth_open = min(mouth_open, 0.06 if viseme == "mbp" else 0.04)
+    listener_react = _clamp(listener_react, 0.0, 1.0)
+
+    breath = math.sin(t * 2.05 + blink_offset * 0.7) * (1.0 if posture in ("standing", "walking", "running", "leaning") else 0.65)
     blinking = eyes_closed or is_blinking(t, offset=blink_offset)
     ink_lw = 3.0 if ink_outline else 0.0
-    talk_wave = math.sin(t * 5.2) * 9.0 if mouth_state != "closed" else 0.0
+    talk_wave = math.sin(t * 4.2 + blink_offset) * 7.0 * speech_amp
 
     back_u, back_f, front_u, front_f, back_hand, front_hand, prop = _resolve_pose_rig(
-        pose, posture, prop, talk_wave, walk_phase, t
+        pose, posture, prop, talk_wave, walk_phase, t,
+        is_speaking=is_speaking, speech_amp=speech_amp, listener_react=listener_react,
     )
     if prev_pose and prev_pose != pose and 0.0 <= pose_blend < 1.0:
         p_bu, p_bf, p_fu, p_ff, _, _, _ = _resolve_pose_rig(
@@ -2417,9 +2612,52 @@ def draw_full_body_puppet_34(
     bare_feet = is_female and outfit_style == "salwar_dupatta"
     sandal_feet = is_female and outfit_style == "saree"
 
+    face_sign = -1.0 if facing == "left" else 1.0
+    if turn_scale is None:
+        turn_scale = face_sign
+    turn_scale = _clamp(turn_scale, -1.0, 1.0)
+    if move_sign is None:
+        local_v = float(vx) * face_sign
+        move_sign = 1.0 if local_v >= 0.0 else -1.0
+    move_sign = 1.0 if move_sign >= 0.0 else -1.0
+    is_locomoting = posture in ("walking", "running")
+    running = posture == "running"
+    stride = 82.0 if running else 70.0
+    body_v = float(vx) * face_sign
+    body_lean = _clamp(body_v / 2200.0, -0.18, 0.18) if posture in ("standing", "walking", "running", "leaning") else 0.0
+    settle = _clamp(stop_settle, -1.0, 1.0)
+    head_pitch = float(head_pitch) + (7.0 if pose in ("holding_phone",) or prop == "phone" else 0.0)
+    if emotion in ("sad",):
+        head_pitch += 4.0
+    elif emotion in ("confused",):
+        head_tilt += 5.0 * math.sin(t * 0.75 + blink_offset)
+    if emotion in ("laugh", "smile"):
+        head_tilt += 1.7 * math.sin(t * 2.0 + blink_offset)
+    head_nod = math.sin(t * 5.3 + blink_offset) * (1.25 * speech_amp) + math.sin(t * 2.15) * (1.5 * listener_react)
+    head_pitch += head_nod
+    neck_angle = math.radians(_clamp(head_tilt * 0.52 + head_pitch * 0.32, -18.0, 18.0))
+    head_angle = math.radians(_clamp(head_tilt + head_pitch * 0.62, -24.0, 24.0))
+    prop_swing = _clamp((ax * face_sign) / 2700.0 - (body_v / 3200.0) + settle * 0.12, -0.32, 0.32)
+    wrist_back = _clamp(-ax * face_sign / 850.0 + math.sin(t * 2.8) * 2.0 * speech_amp, -9.0, 9.0)
+    wrist_front = _clamp(-ax * face_sign / 740.0 + math.sin(t * 3.2 + 0.8) * 3.2 * speech_amp, -11.0, 11.0)
+
+    if cast_shadow:
+        # Tight ambient-occlusion contact under the soles complements (does not replace) the wall shadow.
+        ctx.save()
+        ctx.translate(x + shadow_offset_x * scale * 0.18, y + 4.0 * scale)
+        ctx.scale(88.0 * scale, 11.5 * scale)
+        ao = cairo.RadialGradient(0, 0, 0.0, 0, 0, 1.0)
+        ao.add_color_stop_rgba(0.0, 0.015, 0.018, 0.026, 0.28)
+        ao.add_color_stop_rgba(0.7, 0.015, 0.018, 0.026, 0.10)
+        ao.add_color_stop_rgba(1.0, 0.015, 0.018, 0.026, 0.0)
+        ctx.set_source(ao)
+        ctx.arc(0, 0, 1, 0, math.tau)
+        ctx.fill()
+        ctx.restore()
+
     ctx.save()
     ctx.translate(x, y)
-    ctx.scale(-scale if facing == "left" else scale, scale)
+    ctx.scale(scale * turn_scale, scale)
 
     if posture == "floor":
         hip_y = -48.0
@@ -2431,11 +2669,24 @@ def draw_full_body_puppet_34(
         hip_y = -142.0
     else:
         hip_y = -194.0
+        if is_locomoting:
+            bob = (1.0 - math.cos(2.0 * walk_phase)) * (3.2 if running else 1.35)
+            hip_y -= bob
+        else:
+            # Standing contrapposto is a quiet hip/shoulder counter-sway, never a mechanical loop.
+            hip_y -= 0.8 * math.sin(t * 0.72 + blink_offset)
 
-    torso_tilt = (
-        0.22 if posture == "crouching"
-        else (0.16 if posture == "stairs" else (0.09 if posture == "leaning" else (0.10 if pose == "riding" else 0.0)))
-    )
+    if posture in ("standing", "leaning"):
+        back_base = _leg_sole_y(-8 * build_w, 14.0, 1.0, 1.6, 0.0,
+                                bare=bare_feet, sandal=sandal_feet)
+        front_base = _leg_sole_y(7 * build_w, 14.0, -1.0, 1.6, 0.0,
+                                 bare=bare_feet, sandal=sandal_feet)
+        hip_y = -max(back_base, front_base)
+
+    posture_tilt = 0.22 if posture == "crouching" else (0.16 if posture == "stairs" else (0.09 if posture == "leaning" else (0.10 if pose == "riding" else 0.0)))
+    torso_tilt = posture_tilt + body_lean + settle * 0.055
+    shoulder_counter = -torso_tilt * 0.15 + math.sin(t * 1.15 + blink_offset) * (0.012 if posture in ("standing", "leaning") else 0.0)
+    hip_sway = math.sin(t * 0.7 + blink_offset) * 1.25 if posture in ("standing", "leaning") and pose == "idle" else 0.0
     if tremble:
         ctx.translate(math.sin(t * 53.0) * tremble * 1.0, 0)
 
@@ -2534,24 +2785,34 @@ def draw_full_body_puppet_34(
         ctx.curve_to(28, hip_y + 20, 42, -18, 22, -12)
         ctx.stroke()
     else:
-        # Standing / Walking / Leaning
-        if posture == "walking":
+        # Contact -> Down -> Passing -> Up gait; each foot has an independent support interval.
+        if is_locomoting:
             s_w = math.sin(walk_phase)
-            c_w = math.cos(walk_phase)
-            b_thigh = s_w * 22.0
-            b_knee = max(3.0, -c_w * 24.0 + 9.0)
-            f_thigh = -s_w * 22.0
-            f_knee = max(3.0, c_w * 24.0 + 9.0)
-            b_foot = max(-10.0, min(16.0, (b_thigh + b_knee) * 0.25))
-            f_foot = max(-10.0, min(16.0, (f_thigh + f_knee) * 0.25))
+            b_thigh = s_w * (25.0 if running else 20.0)
+            f_thigh = -s_w * (25.0 if running else 20.0)
+            b_knee = 8.0 + max(0.0, -math.cos(walk_phase)) * 28.0
+            f_knee = 8.0 + max(0.0, math.cos(walk_phase)) * 28.0
+            b_foot = max(-10.0, min(16.0, b_thigh * 0.32 + b_knee * 0.18))
+            f_foot = max(-10.0, min(16.0, f_thigh * 0.32 + f_knee * 0.18))
         else:
-            b_thigh, b_knee, b_foot = 3.0, 3.0, 0.0
-            f_thigh, f_knee, f_foot = -3.0, 3.0, 0.0
+            b_thigh, b_knee, b_foot = 1.0, 1.6, 0.0
+            f_thigh, f_knee, f_foot = -1.0, 1.6, 0.0
 
         if is_female and outfit_style == "saree":
-            # Grounded feet beneath saree hem
-            _draw_footwear_34(ctx, -10 - b_thigh * 0.6, 0, b_foot, skin, sandal=True, ink_lw=ink_lw, shade=0.86)
-            _draw_footwear_34(ctx, 14 - f_thigh * 0.6, 0, f_foot, skin, sandal=True, ink_lw=ink_lw, shade=1.0)
+            # Feet stay planted through stance and lift cleanly through swing under the moving saree hem.
+            if is_locomoting:
+                bx, blift, bangle, _ = _walk_leg_target(walk_phase, stride, 0.5, move_sign, running)
+                fx, flift, fangle, _ = _walk_leg_target(walk_phase, stride, 0.0, move_sign, running)
+                _draw_footwear_34(ctx, bx, -blift - _sole_bottom_y(bangle, sandal=True), bangle,
+                                  skin, sandal=True, ink_lw=ink_lw, shade=0.86)
+                _draw_footwear_34(ctx, fx, -flift - _sole_bottom_y(fangle, sandal=True), fangle,
+                                  skin, sandal=True, ink_lw=ink_lw, shade=1.0)
+                f_thigh = -math.sin(walk_phase) * (25.0 if running else 20.0)
+            else:
+                _draw_footwear_34(ctx, -10, -_sole_bottom_y(b_foot, sandal=True), b_foot,
+                                  skin, sandal=True, ink_lw=ink_lw, shade=0.86)
+                _draw_footwear_34(ctx, 14, -_sole_bottom_y(f_foot, sandal=True), f_foot,
+                                  skin, sandal=True, ink_lw=ink_lw, shade=1.0)
             # Flowing pleated saree drape
             sw = -f_thigh * 0.45
             ctx.move_to(-30 * build_w, hip_y + 4)
@@ -2575,17 +2836,26 @@ def draw_full_body_puppet_34(
                 ctx.line_to(px_p + sw * 0.5, -14)
                 ctx.stroke()
         else:
-            # 2-segment articulated trousers / salwar legs
-            _draw_two_segment_leg(
-                ctx, -8 * build_w, hip_y + 14, b_thigh, b_knee, lower_outfit, skin,
-                build_w=build_w, len_thigh=86, len_shin=86, foot_deg=b_foot,
-                bare_foot=bare_feet, sandal=sandal_feet, ink_lw=ink_lw, is_back=True,
-            )
-            _draw_two_segment_leg(
-                ctx, 7 * build_w, hip_y + 14, f_thigh, f_knee, lower_outfit, skin,
-                build_w=build_w, len_thigh=86, len_shin=86, foot_deg=f_foot,
-                bare_foot=bare_feet, sandal=sandal_feet, ink_lw=ink_lw, is_back=False,
-            )
+            # 2-segment articulated trousers / salwar legs; IK pins stance soles to the floor plane.
+            if is_locomoting:
+                bx, blift, bangle, bknee = _walk_leg_target(walk_phase, stride, 0.5, move_sign, running)
+                fx, flift, fangle, fknee = _walk_leg_target(walk_phase, stride, 0.0, move_sign, running)
+                _grounded_walk_leg(ctx, -8 * build_w, hip_y + 14, bx, blift, bangle, bknee,
+                                   lower_outfit, skin, build_w, bare_feet, sandal_feet, ink_lw, True)
+                _grounded_walk_leg(ctx, 7 * build_w, hip_y + 14, fx, flift, fangle, fknee,
+                                   lower_outfit, skin, build_w, bare_feet, sandal_feet, ink_lw, False)
+                f_thigh = -math.sin(walk_phase) * (25.0 if running else 20.0)
+            else:
+                _draw_two_segment_leg(
+                    ctx, -8 * build_w, hip_y + 14, b_thigh, b_knee, lower_outfit, skin,
+                    build_w=build_w, len_thigh=86, len_shin=86, foot_deg=b_foot,
+                    bare_foot=bare_feet, sandal=sandal_feet, ink_lw=ink_lw, is_back=True,
+                )
+                _draw_two_segment_leg(
+                    ctx, 7 * build_w, hip_y + 14, f_thigh, f_knee, lower_outfit, skin,
+                    build_w=build_w, len_thigh=86, len_shin=86, foot_deg=f_foot,
+                    bare_foot=bare_feet, sandal=sandal_feet, ink_lw=ink_lw, is_back=False,
+                )
             # Flowing knee-length kurta kameez tunic skirt for salwar_dupatta
             if is_female and outfit_style == "salwar_dupatta":
                 sw = -f_thigh * 0.35
@@ -2604,14 +2874,17 @@ def draw_full_body_puppet_34(
 
     # 2. Upper Body Pivot
     ctx.save()
-    ctx.translate(0, hip_y + breath)
+    ctx.translate(hip_sway, hip_y + breath)
     ctx.rotate(torso_tilt)
 
-    # Back arm (drawn behind torso)
+    # Back arm (drawn behind torso); opposite shoulder lift counterbalances the torso lean.
+    back_sh_y = -118.0 - shoulder_counter * 20.0
+    front_sh_y = -118.0 + shoulder_counter * 20.0
     _draw_two_segment_arm(
-        ctx, 17 * build_w, -118, back_u, back_f, skin, outfit,
+        ctx, 17 * build_w, back_sh_y, back_u, back_f, skin, outfit,
         ink_lw=ink_lw, prop="none", t=t, long_sleeve=long_sleeve,
         cuff_color=cuff_col, hand_mode=back_hand, is_back=True,
+        wrist_deg=wrist_back, prop_swing=prop_swing,
     )
 
     # Back hair drape (long_loose or braid)
@@ -2637,21 +2910,33 @@ def draw_full_body_puppet_34(
             ctx.arc(-36, -54, 6, 0, math.tau)
             ctx.fill()
 
-    # Tapered anatomical neck drawn BEFORE torso collar so collars wrap naturally around neck base
-    ctx.move_to(-9, -172)
-    ctx.line_to(12, -172)
-    ctx.line_to(14, -128)
-    ctx.line_to(-11, -128)
+    # Curved neck follows the head pivot; collar later covers the lower attachment cleanly.
+    ctx.save()
+    ctx.translate(0, -172)
+    ctx.rotate(neck_angle)
+    ctx.move_to(-9, 0)
+    ctx.curve_to(-10, 12, -13, 26, -11, 42)
+    ctx.curve_to(-5, 47, 7, 47, 13, 42)
+    ctx.curve_to(10, 27, 10, 12, 12, 0)
+    ctx.curve_to(6, 5, -3, 5, -9, 0)
     ctx.close_path()
     ctx.set_source_rgba(*hex_rgba(skin))
     ctx.fill_preserve()
     _stroke_if_ink(ctx, ink_outline, 2.5)
-    # Soft sub-mental chin shadow on neck
-    ctx.set_source_rgba(0, 0, 0, 0.20)
-    ctx.move_to(-9, -170)
-    ctx.curve_to(0, -156, 8, -156, 12, -170)
+    # Soft sub-mental and side neck shadows give a round anatomical transition.
+    ctx.set_source_rgba(0, 0, 0, 0.18)
+    ctx.move_to(-8, 2)
+    ctx.curve_to(-1, 14, 8, 15, 12, 2)
     ctx.close_path()
     ctx.fill()
+    ctx.set_source_rgba(0, 0, 0, 0.10)
+    ctx.move_to(8, 11)
+    ctx.curve_to(6, 22, 7, 32, 10, 40)
+    ctx.line_to(5, 42)
+    ctx.curve_to(3, 31, 4, 19, 4, 12)
+    ctx.close_path()
+    ctx.fill()
+    ctx.restore()
 
     # Torso (sculpted 3/4 chest, shoulders & waist)
     tw = 31 * build_w
@@ -2725,9 +3010,12 @@ def draw_full_body_puppet_34(
         ctx.fill_preserve()
         _stroke_if_ink(ctx, ink_outline, 2.0)
 
-    # 3. 3/4 Side-Angled Head
+    # 3. 3/4 head articulated around the neck base, so nods do not look like a floating head.
     ctx.save()
-    ctx.translate(4, -206)
+    ctx.translate(0, -172)
+    ctx.rotate(neck_angle)
+    ctx.translate(4, -34)
+    ctx.rotate(head_angle)
     ctx.scale(head_sx, head_sy)
 
     if hair_style == "hooded_saree":
@@ -2749,13 +3037,14 @@ def draw_full_body_puppet_34(
 
     # Sculpted 3/4 head silhouette
     jaw_y = 45 if face_shape != "square" else 42
+    jaw_drop = 8.5 * mouth_open
     chin_x = 9 if face_shape == "sharp" else 5
 
     def _head_path():
         ctx.move_to(-4, -50)
         ctx.curve_to(31, -50, 43, -21, 41, 4)
-        ctx.curve_to(39, 27, 26, jaw_y, chin_x, jaw_y)
-        ctx.curve_to(-20, jaw_y, -37, 24, -39, -5)
+        ctx.curve_to(39, 27, 26, jaw_y + jaw_drop, chin_x, jaw_y + jaw_drop)
+        ctx.curve_to(-20, jaw_y + jaw_drop, -37, 24, -39, -5)
         ctx.curve_to(-41, -33, -27, -50, -4, -50)
         ctx.close_path()
 
@@ -2805,24 +3094,24 @@ def draw_full_body_puppet_34(
                 ctx.set_source_rgba(*hex_rgba(hair, 0.22))
                 ctx.move_to(-28, 12)
                 ctx.curve_to(-6, 20, 22, 20, 42, 12)
-                ctx.line_to(42, jaw_y + 6)
-                ctx.line_to(-28, jaw_y + 6)
+                ctx.line_to(42, jaw_y + 6 + jaw_drop)
+                ctx.line_to(-28, jaw_y + 6 + jaw_drop)
                 ctx.close_path()
                 ctx.fill()
             elif beard_style == "full_beard":
                 ctx.set_source_rgba(*hex_rgba(hair, 0.94))
                 ctx.move_to(-28, 10)
                 ctx.curve_to(-8, 22, 20, 22, 42, 14)
-                ctx.line_to(42, jaw_y + 8)
-                ctx.line_to(-28, jaw_y + 8)
+                ctx.line_to(42, jaw_y + 8 + jaw_drop)
+                ctx.line_to(-28, jaw_y + 8 + jaw_drop)
                 ctx.close_path()
                 ctx.fill()
             elif beard_style == "goatee":
                 ctx.set_source_rgba(*hex_rgba(hair, 0.92))
                 ctx.move_to(5, 28)
                 ctx.curve_to(14, 24, 26, 24, 34, 28)
-                ctx.line_to(34, jaw_y + 6)
-                ctx.line_to(5, jaw_y + 6)
+                ctx.line_to(34, jaw_y + 6 + jaw_drop)
+                ctx.line_to(5, jaw_y + 6 + jaw_drop)
                 ctx.close_path()
                 ctx.fill()
             elif beard_style == "elder_beard":
@@ -2954,10 +3243,25 @@ def draw_full_body_puppet_34(
                 ctx.line_to(29, ty)
                 ctx.stroke()
 
-        # Expressive Clipped Eyes & Curved Brows
-        for ex, erx in [(4, 8.8), (29, 6.8)]:
+        # Expressive clipped eyes, small eye saccades, and emotion-specific lids/brows.
+        saccade_x = math.sin(t * 1.17 + blink_offset * 1.8) * 1.15 + math.sin(t * 2.67) * 0.45
+        saccade_y = math.sin(t * 0.73 + blink_offset) * 0.55 + (1.25 if pose == "holding_phone" or prop == "phone" else 0.0)
+        for eye_i, (ex, erx) in enumerate([(4, 8.8), (29, 6.8)]):
             ey = -6
-            ey_scale = 0.96 if emotion == "scared" else (0.64 if emotion == "human_villain" else 0.76)
+            if emotion in ("scared", "surprised", "shock"):
+                ey_scale = 1.02
+            elif emotion in ("sad", "tired"):
+                ey_scale = 0.52
+            elif emotion in ("smile", "laugh"):
+                ey_scale = 0.64
+            elif emotion in ("human_villain", "sinister", "angry"):
+                ey_scale = 0.68
+            else:
+                ey_scale = 0.78
+            pupil_x = ex + 2.2 + saccade_x
+            pupil_y = ey + saccade_y
+            if emotion in ("sad", "confused") and eye_i == 0:
+                pupil_y += 0.65
             if blinking and not red_eyes:
                 ctx.set_source_rgba(0.10, 0.07, 0.06, 0.92)
                 ctx.set_line_width(2.5)
@@ -2981,18 +3285,18 @@ def draw_full_body_puppet_34(
                 ctx.clip()
                 if red_eyes or emotion == "possessed":
                     ctx.set_source_rgba(1.0, 0.16, 0.16, 0.95)
-                    ctx.arc(ex + 2.0, ey, 4.2, 0, math.tau)
+                    ctx.arc(pupil_x, pupil_y, 4.0, 0, math.tau)
                     ctx.fill()
                 else:
-                    pr = 3.0 if emotion == "scared" else 4.1
+                    pr = 3.0 if emotion in ("scared", "surprised", "shock") else 4.1
                     ctx.set_source_rgba(0.14, 0.09, 0.07, 1.0)
-                    ctx.arc(ex + 2.2, ey, pr, 0, math.tau)
+                    ctx.arc(pupil_x, pupil_y, pr, 0, math.tau)
                     ctx.fill()
                     ctx.set_source_rgba(0.05, 0.03, 0.03, 1.0)
-                    ctx.arc(ex + 2.4, ey, pr * 0.56, 0, math.tau)
+                    ctx.arc(pupil_x + 0.2, pupil_y, pr * 0.56, 0, math.tau)
                     ctx.fill()
                     ctx.set_source_rgba(1.0, 1.0, 1.0, 0.92)
-                    ctx.arc(ex + 1.1, ey - 1.4, 1.3, 0, math.tau)
+                    ctx.arc(pupil_x - 1.1, pupil_y - 1.4, 1.3, 0, math.tau)
                     ctx.fill()
                 ctx.restore()
 
@@ -3009,11 +3313,19 @@ def draw_full_body_puppet_34(
             ctx.set_line_width(2.8)
             ctx.set_line_cap(cairo.LINE_CAP_ROUND)
             if emotion in ("angry", "sinister", "human_villain"):
-                ctx.move_to(ex - erx, ey - 13.5)
-                ctx.curve_to(ex, ey - 13.0, ex + erx * 0.5, ey - 11.0, ex + erx, ey - 9.5)
-            elif emotion in ("scared", "sad"):
-                ctx.move_to(ex - erx, ey - 9.5)
-                ctx.curve_to(ex - erx * 0.2, ey - 14.5, ex + erx * 0.4, ey - 15.5, ex + erx, ey - 14.0)
+                ctx.move_to(ex - erx, ey - 8.5)
+                ctx.curve_to(ex - erx * 0.1, ey - 10.0, ex + erx * 0.45, ey - 14.2, ex + erx, ey - 16.0)
+            elif emotion == "confused":
+                lift = 5.2 if eye_i == 0 else -0.8
+                ctx.move_to(ex - erx, ey - 11.0 - lift * 0.15)
+                ctx.curve_to(ex - erx * 0.15, ey - 14.2 - lift, ex + erx * 0.48, ey - 14.0 - lift, ex + erx, ey - 11.5 - lift * 0.2)
+            elif emotion in ("scared", "surprised", "shock"):
+                ctx.move_to(ex - erx, ey - 11.5)
+                ctx.curve_to(ex - erx * 0.15, ey - 19.0, ex + erx * 0.48, ey - 19.0, ex + erx, ey - 12.5)
+            elif emotion in ("sad", "tired"):
+                lift = 3.5 if eye_i == 0 else 0.8
+                ctx.move_to(ex - erx, ey - 10.0)
+                ctx.curve_to(ex - erx * 0.18, ey - 15.5 - lift, ex + erx * 0.45, ey - 14.4, ex + erx, ey - 12.8)
             else:
                 ctx.move_to(ex - erx, ey - 12.0)
                 ctx.curve_to(ex, ey - 14.5, ex + erx * 0.5, ey - 14.0, ex + erx, ey - 11.5)
@@ -3073,64 +3385,89 @@ def draw_full_body_puppet_34(
             ctx.curve_to(10, 22.5, 27, 21.5, 37, 15.5)
             ctx.stroke()
 
-        # Mouth (30fps lip-sync)
+        # Six-viseme mouth: lip seal, /m-b-p/, /ee/, /eh/, /aa/, /oh/ plus a moving mandible.
         my = 24.5
-        if emotion == "human_villain" and mouth_state == "closed":
-            ctx.set_source_rgba(0.16, 0.06, 0.06, 0.92)
-            ctx.set_line_width(2.5)
-            ctx.move_to(8, my + 1.5)
-            ctx.curve_to(18, my + 2.5, 24, my - 0.5, 30, my - 3.5)
+        if viseme == "auto":
+            viseme = mouth_state if mouth_state in ("closed", "mbp", "ee", "eh", "aa", "oh") else (
+                "closed" if mouth_open < 0.08 else ("aa" if mouth_open > 0.62 else "eh"))
+        if viseme not in ("closed", "mbp", "ee", "eh", "aa", "oh"):
+            viseme = "closed" if mouth_open < 0.08 else "aa"
+        if viseme in ("closed", "mbp") and emotion in ("surprised", "shock", "scared") and mouth_open > 0.1:
+            viseme = "oh"
+        elif viseme in ("closed", "mbp") and emotion == "laugh" and mouth_open > 0.18:
+            viseme = "aa"
+        jaw_drop = 8.5 * mouth_open
+        mouth_y = my + jaw_drop * 0.22
+        if viseme in ("closed", "mbp") or mouth_open < 0.075:
+            # Lip closure is a small, shaped line; /m-b-p/ compresses rather than opening the jaw.
+            lip_w = 2.9 if viseme == "mbp" else 2.25
+            ctx.set_source_rgba(0.18, 0.07, 0.075, 0.94)
+            ctx.set_line_width(lip_w)
+            ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+            if emotion in ("smile", "laugh"):
+                ctx.move_to(8, mouth_y + 0.3)
+                ctx.curve_to(14, mouth_y + 5.5, 23, mouth_y + 5.5, 30, mouth_y - 0.2)
+            elif emotion in ("scared", "sad"):
+                ctx.move_to(10, mouth_y + 2.3)
+                ctx.curve_to(16, mouth_y - 1.3, 22, mouth_y - 1.3, 27, mouth_y + 2.3)
+            elif emotion in ("angry", "human_villain"):
+                ctx.move_to(8, mouth_y + 1.6)
+                ctx.curve_to(17, mouth_y + 1.4, 24, mouth_y - 1.0, 31, mouth_y - 2.4)
+            else:
+                ctx.move_to(9.5, mouth_y + 0.6)
+                ctx.curve_to(15, mouth_y + 1.4, 22, mouth_y + 1.3, 28, mouth_y + 0.4)
             ctx.stroke()
-        elif emotion == "sinister":
-            ctx.move_to(5, my)
-            ctx.curve_to(16, my + 12, 26, my + 10, 33, my - 2)
-            ctx.set_source_rgba(0.10, 0.03, 0.04, 1.0)
-            ctx.fill()
-        elif mouth_state == "open":
+        else:
+            if viseme == "ee":
+                rx, ry = 10.0 + 1.4 * mouth_open, 1.6 + 1.8 * mouth_open
+                cy = mouth_y + 1.0
+            elif viseme == "eh":
+                rx, ry = 7.2 + 1.4 * mouth_open, 2.4 + 4.8 * mouth_open
+                cy = mouth_y + 1.3
+            elif viseme == "oh":
+                rx, ry = 4.8 + 1.5 * mouth_open, 3.2 + 5.8 * mouth_open
+                cy = mouth_y + 1.9
+            else:  # aa
+                rx, ry = 6.2 + 2.1 * mouth_open, 3.0 + 6.5 * mouth_open
+                cy = mouth_y + 2.0
+            # Jaw movement is visible as the lower lip/chin follows the opening, not as a static black oval.
             ctx.save()
-            ctx.translate(18.5, my + 2)
-            ctx.scale(1.0, 0.70)
-            ctx.arc(0, 0, 8.5, 0, math.tau)
+            ctx.translate(19.0, cy)
+            ctx.scale(rx, ry)
+            ctx.arc(0, 0, 1.0, 0, math.tau)
             ctx.restore()
-            ctx.set_source_rgba(0.16, 0.05, 0.06, 1.0)
+            ctx.set_source_rgba(0.15, 0.045, 0.055, 0.98)
             ctx.fill_preserve()
             ctx.save()
             ctx.clip()
-            # Subtle upper teeth & tongue hint
-            ctx.set_source_rgba(0.95, 0.94, 0.90, 0.9)
-            ctx.rectangle(10, my - 5, 17, 3.6)
-            ctx.fill()
-            ctx.set_source_rgba(0.58, 0.22, 0.24, 0.85)
-            ctx.arc(18.5, my + 7.5, 5.5, 0, math.tau)
-            ctx.fill()
+            if viseme in ("ee", "eh", "aa") and mouth_open > 0.22:
+                ctx.set_source_rgba(0.96, 0.94, 0.88, 0.96)
+                ctx.move_to(10.0, cy - ry * 0.78)
+                ctx.curve_to(14.0, cy - ry * 1.02, 24.0, cy - ry * 1.02, 28.0, cy - ry * 0.72)
+                ctx.line_to(28.0, cy - ry * 0.22)
+                ctx.curve_to(22.0, cy + 0.15, 16.0, cy + 0.15, 10.0, cy - ry * 0.22)
+                ctx.close_path()
+                ctx.fill()
+            if mouth_open > 0.42:
+                ctx.set_source_rgba(0.60, 0.22, 0.27, 0.9)
+                ctx.save()
+                ctx.translate(19.0, cy + ry * 0.54)
+                ctx.scale(rx * 0.55, max(1.2, ry * 0.36))
+                ctx.arc(0, 0, 1.0, 0, math.tau)
+                ctx.restore()
+                ctx.fill()
             ctx.restore()
             ctx.save()
-            ctx.translate(18.5, my + 2)
-            ctx.scale(1.0, 0.70)
-            ctx.arc(0, 0, 8.5, 0, math.tau)
+            ctx.translate(19.0, cy)
+            ctx.scale(rx, ry)
+            ctx.arc(0, 0, 1.0, 0, math.tau)
             ctx.restore()
             _stroke_if_ink(ctx, ink_outline, 1.7)
-        elif mouth_state == "half":
-            ctx.save()
-            ctx.translate(18.5, my + 1)
-            ctx.scale(1.0, 0.42)
-            ctx.arc(0, 0, 7.2, 0, math.tau)
-            ctx.restore()
-            ctx.set_source_rgba(0.20, 0.07, 0.08, 1.0)
-            ctx.fill_preserve()
-            _stroke_if_ink(ctx, ink_outline, 1.5)
-        else:
-            ctx.set_source_rgba(0.18, 0.08, 0.08, 0.92)
-            ctx.set_line_width(2.4)
-            if emotion == "smile":
-                ctx.move_to(8, my - 2.5)
-                ctx.curve_to(14, my + 5.5, 23, my + 5.5, 29, my - 2.5)
-            elif emotion in ("scared", "sad"):
-                ctx.move_to(10, my + 2.5)
-                ctx.curve_to(16, my - 1.0, 22, my - 1.0, 27, my + 2.5)
-            else:
-                ctx.move_to(9.5, my + 0.5)
-                ctx.curve_to(15, my + 1.5, 22, my + 1.2, 27.5, my)
+            # Soft chin/mandible crease tracks the jaw without cutting through the lips.
+            ctx.set_source_rgba(0.18, 0.09, 0.08, 0.24)
+            ctx.set_line_width(1.2)
+            ctx.move_to(12, my + 7.0 + jaw_drop * 0.32)
+            ctx.curve_to(17, my + 10.0 + jaw_drop * 0.42, 23, my + 10.0 + jaw_drop * 0.42, 28, my + 6.5 + jaw_drop * 0.3)
             ctx.stroke()
 
         if sweat:
@@ -3150,9 +3487,10 @@ def draw_full_body_puppet_34(
 
     # 4. Front Arm (drawn over torso, holds props with wrapped 5-finger grip)
     _draw_two_segment_arm(
-        ctx, -11 * build_w, -118, front_u, front_f, skin, outfit,
+        ctx, -11 * build_w, front_sh_y, front_u, front_f, skin, outfit,
         ink_lw=ink_lw, prop=prop, t=t, long_sleeve=long_sleeve,
         cuff_color=cuff_col, hand_mode=front_hand, is_back=False,
+        wrist_deg=wrist_front, prop_swing=prop_swing,
     )
 
     ctx.restore()  # end upper body

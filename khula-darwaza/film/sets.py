@@ -184,7 +184,7 @@ def stair_y(x):
     return STAIR_Y0 - (x - STAIR_X0) * (STEP_H / float(STEP_W))
 
 
-def stairwell(ctx, t, w=W, h=H, wet=1.0, bulb=1.0, number="३"):
+def stairwell(ctx, t, w=W, h=H, wet=1.0, bulb=1.0, number="3"):
     vgrad(ctx, 0, 0, w, 470, "#2B3638", "#263132")
     vgrad(ctx, 0, 470, w, h - 470, "#1C2729", "#161F21")
     he.draw_wall_texture(ctx, 0, 0, w, h, seed=91, alpha=0.08)
@@ -196,12 +196,12 @@ def stairwell(ctx, t, w=W, h=H, wet=1.0, bulb=1.0, number="३"):
     ctx.clip()
     draw_rain(ctx, 900, 500, t, intensity=0.6, seed=7)
     ctx.restore()
-    # Hindi floor stencil painted on the landing wall
+    # Hindi floor stencil painted on the landing wall (with standard 0-9 numerals)
     if number:
-        num_hi = str(number).translate(str.maketrans("0123456789", "०१२३४५६७८९"))
-        text(ctx, num_hi, 2440, 355, 176, "#B9B49C", alpha=0.62)
+        num_str = str(number).translate(str.maketrans("०१२३४५६७८९", "0123456789"))
+        text(ctx, num_str, 2440, 355, 176, "#B9B49C", alpha=0.62)
         line(ctx, 2330, 392, 2550, 392, "#B9B49C", 7.0, alpha=0.6)
-        text(ctx, "फ़्लैट ३०१ – ३०४", 2440, 444, 32, "#B9B49C", alpha=0.58)
+        text(ctx, "फ़्लैट 301 – 304", 2440, 444, 32, "#B9B49C", alpha=0.58)
     # hanging bulb
     line(ctx, 1500, 0, 1500, 118, "#0A0A0A", 4.0)
     fl = bulb * (0.93 + 0.07 * math.sin(t * 17.0))
@@ -293,7 +293,7 @@ def corridor(ctx, t, w=W, h=H, door_open=0.22, light=1.0, flicker=0.25, peek=0.0
             rect(ctx, 1134 + c * 22, 356 + r * 26, 14, 14, "#8E8776", 0.0, alpha=0.8)
 
     # door 302 (closed)
-    draw_door(ctx, *DOOR302, open_=door302_open, number="३०२", hinge="left", color="#4E3324")
+    draw_door(ctx, *DOOR302, open_=door302_open, number="302", hinge="left", color="#4E3324")
 
     # door 304 (ajar) with whatever is visible inside
     x, y, dw, dh = DOOR304
@@ -351,7 +351,7 @@ def corridor(ctx, t, w=W, h=H, door_open=0.22, light=1.0, flicker=0.25, peek=0.0
     circle(ctx, lx + 22, y + dh * 0.52, 9, "#C9A24A", 2.2)
     if leaf_w > 70:
         rect(ctx, lx + leaf_w * 0.5 - 44, y + 86, 88, 46, "#C9A24A", 2.4)
-        text(ctx, "३०४", lx + leaf_w * 0.5, y + 121, 34, "#2A1A10")
+        text(ctx, "304", lx + leaf_w * 0.5, y + 121, 34, "#2A1A10")
     # doormat
     poly(ctx, [(1470, 806), (1770, 806), (1800, 852), (1440, 852)], "#4A3A2A", 3.0)
     # potted plant

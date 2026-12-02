@@ -56,20 +56,20 @@ def build(F):
 
     # 3. he calls the customer -------------------------------------------------------------------
     F.shot(98, 99, insert=I.insert_phone_call, name="calling",
-           args=dict(state="calling", label="फ़्लैट ३०४", avatar="३०४", **phone),
+           args=dict(state="calling", label="फ़्लैट 304", avatar="304", **phone),
            cam=[(s(98), 960, 540, 1.0), (e(99), 960, 500, 1.2)])
     F.shot(100, 101, insert=I.insert_phone_call, name="mat-aana",
-           args=dict(state="connected", label="फ़्लैट ३०४", avatar="३०४",
+           args=dict(state="connected", label="फ़्लैट 304", avatar="304",
                      voice=[(s(100), 0.3), (s(101), 1.0), (e(101), 0.2)],
                      pulse=[(s(101), 0.0), (s(101) + 0.2, 1.0), (e(101), 0.0)], **phone),
            cam=[(s(100), 960, 520, 1.2), (e(101), 960, 470, 1.55)])
     F.shot(102, 102, insert=I.insert_phone_call, name="line-cut",
-           args=dict(state="ended", label="फ़्लैट ३०४", avatar="३०४", **phone),
+           args=dict(state="ended", label="फ़्लैट 304", avatar="304", **phone),
            cam=[(s(102), 960, 470, 1.55), (e(102), 960, 520, 1.3)])
     F.shot(103, 104, insert=I.insert_phone_call, name="number-off",
-           args=dict(state="calling", label="फ़्लैट ३०४", avatar="३०४", **phone),
+           args=dict(state="calling", label="फ़्लैट 304", avatar="304", **phone),
            cam=[(s(103), 960, 540, 1.0), (e(104), 960, 500, 1.25)],
-           switch=[(s(104), dict(name="switched-off", args=dict(state="off", label="फ़्लैट ३०४", avatar="३०४", **phone),
+           switch=[(s(104), dict(name="switched-off", args=dict(state="off", label="फ़्लैट 304", avatar="304", **phone),
                                  cam=[(s(104), 960, 500, 1.25), (e(104), 960, 480, 1.45)]))])
     F.shot(105, 106, insert=I.insert_phone_order, name="note-again",
            args=dict(lines=note, typed=999.0, size=27, step=46, clock="11:58", **phone),

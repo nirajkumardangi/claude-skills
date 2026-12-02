@@ -92,17 +92,17 @@ def build(F):
 
     # 8. the bag slips; she speaks without turning -----------------------------------------------
     a6 = A(F, "aman", x=760, pose="holding_bag", prop="bag", emotion="scared", tremble=1.0)
-    a6.set(s(21), x=760).set(s(21) + 1.0, pose="scared_hands", prop="none", tremble=0.5)
+    a6.set(s(21), x=760).set(s(21) + 0.75, pose="scared_hands", prop="none", tremble=0.5)
     F.shot(21, 21, set="flat304", name="bag-slips", actors=dict(aman=a6),
-           cam=[(s(21), 780, 610, 1.65), (e(21), 800, 600, 1.8)],
-           props=[dict(type="bag", x=850, y=FL_FLAT + 40, scale=1.1, drop=(FL_FLAT - 150, 0.6),
-                       t0=s(21) + 0.8, t1=e(21) + 0.3)],
+           cam=[(s(21), 900, 655, 1.3), (e(21), 940, 655, 1.34)],
+           props=[dict(type="bag", x=980, y=905, scale=1.1, drop=(809, 0.42),
+                       t0=s(21) + 0.72, t1=e(21) + 0.3)],
            args=dict(mode="dark", cloth=1.0, cloth_sway=0.6, moon=1.0))
     a6b = A(F, "aman", x=760, pose="scared_hands", emotion="scared", tremble=0.5)
     m2 = A(F, "megha", x=1250, back_view=True, scale=1.35)
     F.shot(22, 23, set="flat304", name="she-speaks", actors=dict(aman=a6b, megha=m2),
-           cam=[(s(22), 1040, 600, 1.35), (e(23), 1010, 560, 1.45)],
-           props=[dict(type="bag", x=850, y=FL_FLAT + 40, scale=1.1)],
+           cam=[(s(22), 1040, 620, 1.3), (e(23), 1010, 615, 1.38)],
+           props=[dict(type="bag", x=980, y=905, scale=1.1)],
            args=dict(mode="dark", cloth=1.0, cloth_sway=0.6, moon=1.0),
            fx=[("voice", s(23), e(23) + 0.1, 1250, 520, "#E63946")])
 
@@ -110,8 +110,8 @@ def build(F):
     a7 = A(F, "aman", x=825, posture="crouching", pose="reach", emotion="scared", sweat=True, tremble=1.1, scale=1.35)
     a7.set(s(24), x=825).set(e(25), x=825)
     F.shot(24, 25, set="flat304", name="bag-down", actors=dict(aman=a7),
-           cam=[(s(24), 875, 680, 1.65), (e(25), 890, 670, 1.85)],
-           props=[dict(type="bag", x=945, y=FL_FLAT + 36, scale=1.1)],
+           cam=[(s(24), 885, 690, 1.3), (e(25), 900, 700, 1.36)],
+           props=[dict(type="bag", x=980, y=905, scale=1.1)],
            args=dict(mode="dark", cloth=1.0, cloth_sway=0.6, moon=1.0))
     F.shot(26, 27, set="flat304", name="warning", actors=dict(megha=A(F, "megha", x=1250, back_view=True)),
            cam=[(s(26), 1250, 480, 2.2), (e(27), 1250, 450, 2.6)],
