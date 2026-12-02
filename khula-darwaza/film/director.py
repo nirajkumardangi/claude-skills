@@ -370,6 +370,9 @@ class Film:
         self.tl = TL.build(self.sent)
         self._vig = None
         self._current_set = None
+        # Style B (lineless flat-vector) is opt-in via KHULA_STYLE=B; captions are unaffected.
+        import style as _style
+        _style.apply(he, __import__("common"))
         self._cam = he.Camera2D(view_w=VW, view_h=VH, stage_w=S.W, stage_h=S.H)
 
     # ---- script-time helpers ---------------------------------------------------------------

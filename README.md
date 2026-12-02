@@ -4,6 +4,11 @@ Animated Hindi horror short (10m 07.6s, 1920×1080 @ 30 fps) rendered entirely i
 Cairo/Pycairo puppets on painted sets, procedural sound design, and a burned-in
 Roman-Hinglish caption track.
 
+**Art style: Style B — lineless flat-vector** (`पाँचवीं रोटी` look). Set `KHULA_STYLE=A`
+to render the original Style A cutout-ink version instead. Captions are intentionally
+*not* switched by this flag: they stay in the original Liberation Serif yellow/white/red
+`cutout_ink` style in both modes.
+
 ## What is in this repository
 
 | Path | Purpose |
@@ -13,6 +18,8 @@ Roman-Hinglish caption track.
 | `manish-the-tech-horror-studio/scripts/horror_engine.py` | The character rig and drawing engine (articulated walk/run IK, five-finger gestures, six-viseme mouths, expressive faces). |
 | `khula-darwaza/pack_kaggle_dataset.py` | Builds `dataset.zip` — the uploadable Kaggle dataset (film + engine + fonts + offline wheels). |
 | `dataset.zip` | The packaged Kaggle dataset, ready to attach to the notebook. |
+| `khula-darwaza-preview/khula-darwaza-part1-styleB-960p.mp4` | 960×540 preview of the full Style B (lineless) render. |
+| `khula-darwaza-preview/khula-darwaza-part1-960p.mp4` | 960×540 preview of the original Style A (cutout-ink) render, for comparison. |
 
 ## Render locally
 
@@ -21,6 +28,11 @@ python khula-darwaza/film/render.py probe          # ffmpeg/encoder/RAQM/caption
 python khula-darwaza/film/render.py test 61 64 x    # a short clip from video time 61s–64s
 python khula-darwaza/film/render.py all             # mix + all 8 parts + -14 LUFS master
 ```
+
+| Env var | Default | Effect |
+| --- | --- | --- |
+| `KHULA_STYLE` | `B` | `B` = lineless flat-vector art, `A` = original cutout-ink art |
+| `KHULA_CAPTIONS` | `1` | Burned-in Roman-Hinglish captions on/off |
 
 Captions are on by default (`KHULA_CAPTIONS=0` disables them). Digits stay ASCII `0–9`
 while the on-screen cards and notes use HarfBuzz-shaped Devanagari, which requires

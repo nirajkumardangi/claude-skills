@@ -7,9 +7,16 @@ Exact visual & animation parity with:
   - Style B (cutout_ink): Thick ink-outlined hinged paper-doll cutout puppet
     animation (e.g., Terahvi Seedhi style)
 
+Style B lineless flat-vector is the DEFAULT (no ink strokes on puppets, diyas or lanterns).
+Set KHULA_STYLE=A to restore the original cutout-ink look.
+
 Zero AI image generation. Zero static slideshows. Zero watermarks.
 Streams 1920x1080 30fps BGRA frames directly to FFmpeg via pipe.
 """
+import os
+
+# Style B switch: lineless flat-vector art instead of cutout ink.
+STYLE_LINELESS = (os.environ.get("KHULA_STYLE") or "B").strip().upper() != "A"  # default: Style B
 
 import json
 import math
@@ -130,7 +137,8 @@ def draw_vignette(ctx, w, h, strength=0.72):
     ctx.paint()
 
 
-def draw_flickering_diya(ctx, x, y, t, scale=1.0, ink_outline=False):
+def draw_flickering_diya(ctx, x, y, t, scale=1.0, ink_outline=None):
+    ink_outline = (not STYLE_LINELESS) if ink_outline is None else ink_outline
     flicker = 1.0 + 0.06 * math.sin(t * 9.3) + 0.04 * math.cos(t * 15.7)
     # Warm glow halo
     pat = cairo.RadialGradient(x, y - 24 * scale, 5, x, y - 24 * scale, 180 * scale * flicker)
@@ -176,7 +184,8 @@ def draw_flickering_diya(ctx, x, y, t, scale=1.0, ink_outline=False):
     ctx.restore()
 
 
-def draw_swinging_lantern(ctx, x, y, t, scale=1.0, ink_outline=True):
+def draw_swinging_lantern(ctx, x, y, t, scale=1.0, ink_outline=None):
+    ink_outline = (not STYLE_LINELESS) if ink_outline is None else ink_outline
     swing = math.sin(t * 2.8) * 0.08
     flicker = 1.0 + 0.05 * math.sin(t * 10.5)
     ctx.save()
@@ -2510,7 +2519,7 @@ def draw_full_body_puppet_34(
     blink_offset=0.0,
     cast_shadow=True,
     shadow_offset_x=34,
-    ink_outline=True,
+    ink_outline=None,
     back_view=False,
     eyes_closed=False,
     tremble=0.0,
@@ -2583,6 +2592,8 @@ def draw_full_body_puppet_34(
 
     breath = math.sin(t * 2.05 + blink_offset * 0.7) * (1.0 if posture in ("standing", "walking", "running", "leaning") else 0.65)
     blinking = eyes_closed or is_blinking(t, offset=blink_offset)
+    if ink_outline is None:
+        ink_outline = not STYLE_LINELESS
     ink_lw = 3.0 if ink_outline else 0.0
     talk_wave = math.sin(t * 4.2 + blink_offset) * 7.0 * speech_amp
 
