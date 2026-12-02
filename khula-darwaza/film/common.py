@@ -8,12 +8,70 @@ SKILL_SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.
 if SKILL_SCRIPTS not in sys.path:
     sys.path.insert(0, SKILL_SCRIPTS)
 
+import numpy as np  # noqa: E402
 import horror_engine as he  # noqa: E402
 from horror_engine import cairo, hex_rgba  # noqa: E402
+
+try:
+    from PIL import Image as _PILImage, ImageDraw as _PILDraw, ImageFont as _PILFont
+except Exception:  # pragma: no cover
+    _PILImage = _PILDraw = _PILFont = None
 
 TAU = math.tau
 INK = (0.07, 0.06, 0.06)
 FONT = "Noto Sans"
+
+_FONT_FILE_CACHE = {}
+_PIL_FONT_CACHE = {}
+_TEXT_STAMP_CACHE = {}
+
+
+def _find_ttf(bold=True, devanagari=True):
+    key = (bool(bold), bool(devanagari))
+    if key in _FONT_FILE_CACHE:
+        return _FONT_FILE_CACHE[key]
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    search_dirs = [
+        os.environ.get("HORROR_FONTS_DIR") or "",
+        os.path.join(repo_root, "fonts"),
+        "/tmp/khula_workspace/fonts",
+        "/tmp/fonts",
+        "/tmp/dataset_assets/fonts",
+        "/usr/share/fonts/truetype/noto",
+        "/usr/share/fonts/noto",
+    ]
+    if devanagari:
+        names = (
+            ("NotoSansDevanagari-Bold.ttf", "NotoSansDevanagari-Regular.ttf")
+            if bold else ("NotoSansDevanagari-Regular.ttf", "NotoSansDevanagari-Bold.ttf")
+        )
+    else:
+        names = (
+            ("NotoSans-Bold.ttf", "LiberationSerif-Bold.ttf", "NotoSans-Regular.ttf")
+            if bold else ("NotoSans-Regular.ttf", "LiberationSerif-Regular.ttf", "NotoSans-Bold.ttf")
+        )
+    for d in search_dirs:
+        if not d or not os.path.isdir(d):
+            continue
+        for fn in names:
+            p = os.path.join(d, fn)
+            if os.path.isfile(p):
+                _FONT_FILE_CACHE[key] = p
+                return p
+    _FONT_FILE_CACHE[key] = None
+    return None
+
+
+def _get_pil_font(px_size, bold=True, devanagari=True):
+    key = (int(px_size), bool(bold), bool(devanagari))
+    if key in _PIL_FONT_CACHE:
+        return _PIL_FONT_CACHE[key]
+    ttf = _find_ttf(bold=bold, devanagari=devanagari) or _find_ttf(bold=bold, devanagari=not devanagari)
+    if not ttf or _PILFont is None:
+        return None
+    fnt = _PILFont.truetype(ttf, max(8, int(px_size)))
+    _PIL_FONT_CACHE[key] = fnt
+    return fnt
 
 
 def ink(ctx, lw=3.0, alpha=0.92):
@@ -95,6 +153,68 @@ def vgrad(ctx, x, y, w, h, top, bottom, alpha=1.0):
 
 def text(ctx, s, x, y, size, color="#FFFFFF", alpha=1.0, align="center", bold=True, outline=0.0,
          outline_color=(0, 0, 0), family=FONT):
+    if not s:
+        return 0.0
+    s = str(s)
+    has_deva = any("\u0900" <= ch <= "\u097F" for ch in s)
+
+    # Render via HarfBuzz/Raqm (Pillow TrueType) so Hindi Devanagari conjuncts & matras shape accurately
+    if _PILFont is not None:
+        ss = 2 if size < 72 else 1
+        fnt = _get_pil_font(round(size * ss), bold=bold, devanagari=has_deva)
+        if fnt is not None:
+            oc = tuple(int(max(0.0, min(1.0, c)) * 255) for c in outline_color[:3])
+            sw = int(round(outline * 0.5 * ss)) if outline > 0 else 0
+            ckey = (s, int(round(size * ss)), ss, color.upper(), bool(bold), has_deva, sw, oc)
+            entry = _TEXT_STAMP_CACHE.get(ckey)
+            if entry is None:
+                if len(_TEXT_STAMP_CACHE) > 640:
+                    _TEXT_STAMP_CACHE.clear()
+                dummy = _PILImage.new("RGBA", (8, 8), (0, 0, 0, 0))
+                dd = _PILDraw.Draw(dummy)
+                bx0, by0, bx1, by1 = dd.textbbox((0, 0), s, font=fnt, anchor="ls", stroke_width=sw)
+                pad = 4 * ss
+                pw = max(4, (bx1 - bx0) + pad * 2)
+                ph = max(4, (by1 - by0) + pad * 2)
+                im = _PILImage.new("RGBA", (pw, ph), (0, 0, 0, 0))
+                drw = _PILDraw.Draw(im)
+                cr, cg, cb = (int(v * 255) for v in hex_rgba(color)[:3])
+                ox, oy = -bx0 + pad, -by0 + pad
+                if sw > 0:
+                    drw.text(
+                        (ox, oy), s, font=fnt, anchor="ls",
+                        fill=(cr, cg, cb, 255), stroke_width=sw, stroke_fill=(*oc, 255),
+                    )
+                else:
+                    drw.text((ox, oy), s, font=fnt, anchor="ls", fill=(cr, cg, cb, 255))
+                arr = np.array(im, dtype=np.uint8)
+                # RGBA -> premultiplied BGRA for Cairo FORMAT_ARGB32
+                a_ch = arr[:, :, 3:4].astype(np.uint16)
+                bgra = np.empty_like(arr)
+                bgra[:, :, :3] = ((arr[:, :, 2::-1].astype(np.uint16) * a_ch + 127) // 255).astype(np.uint8)
+                bgra[:, :, 3] = arr[:, :, 3]
+                buf = bytearray(bgra.tobytes())
+                surf = cairo.ImageSurface.create_for_data(
+                    buf, cairo.FORMAT_ARGB32, pw, ph, pw * 4
+                )
+                logic_w = (bx1 - bx0) / float(ss)
+                entry = (surf, buf, logic_w, (bx0 - pad) / float(ss), (by0 - pad) / float(ss), ss)
+                _TEXT_STAMP_CACHE[ckey] = entry
+
+            surf, _buf, logic_w, dx0, dy0, ss = entry
+            tx = x - logic_w / 2.0 if align == "center" else (x - logic_w if align == "right" else x)
+            ctx.save()
+            ctx.translate(tx + dx0, y + dy0)
+            if ss != 1:
+                ctx.scale(1.0 / ss, 1.0 / ss)
+            ctx.set_source_surface(surf, 0, 0)
+            if alpha >= 0.999:
+                ctx.paint()
+            else:
+                ctx.paint_with_alpha(max(0.0, min(1.0, alpha)))
+            ctx.restore()
+            return logic_w
+
     ctx.select_font_face(family, cairo.FONT_SLANT_NORMAL,
                          cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
     ctx.set_font_size(size)
@@ -171,24 +291,26 @@ def draw_bike(ctx, x, y, scale=1.0, body="#B23A2E", t=0.0, light=0.0, facing="ri
         ctx.line_to(100, -140)
         ctx.close_path()
         ctx.fill()
-    # wheels
+    # wheels (rotate physically with horizontal travel x so parked bikes stay still & moving bikes roll cleanly)
+    wheel_rot = (x / max(1.0, 62.0 * scale)) * (1.0 if facing == "right" else -1.0)
     for wx in (-104, 104):
         circle(ctx, wx, -62, 62, "#0E0F12", 4.0)
-        ctx.arc(wx, -62, 40, 0, TAU)
-        ctx.set_source_rgba(*hex_rgba("#3A3D44"))
-        ctx.set_line_width(5.0)
+        ctx.arc(wx, -62, 41, 0, TAU)
+        ctx.set_source_rgba(*hex_rgba("#3D414A"))
+        ctx.set_line_width(5.5)
         ctx.stroke()
         for k in range(6):
-            a = k * TAU / 6 + t * 0.0
+            a = k * TAU / 6 + wheel_rot
             ctx.move_to(wx, -62)
             ctx.line_to(wx + math.cos(a) * 38, -62 + math.sin(a) * 38)
-        ctx.set_source_rgba(*hex_rgba("#565A63"))
-        ctx.set_line_width(2.0)
+        ctx.set_source_rgba(*hex_rgba("#5C616B"))
+        ctx.set_line_width(2.2)
         ctx.stroke()
-        circle(ctx, wx, -62, 10, "#8A8F96", 2.0)
-    # engine + exhaust
+        circle(ctx, wx, -62, 11, "#8A8F96", 2.0)
+    # engine, footpeg + exhaust
     poly(ctx, [(-46, -58), (44, -58), (58, -116), (-58, -116)], "#2B2E33", 3.0)
-    rect(ctx, -150, -56, 150, 14, "#7C828A", 2.5)
+    rect(ctx, -152, -56, 152, 13, "#7C828A", 2.4)
+    rect(ctx, -56, -68, 22, 7, "#16181C", 2.0)   # rider footpeg
     # tank / body
     ctx.move_to(-74, -122)
     ctx.curve_to(-40, -178, 34, -182, 76, -146)
@@ -198,7 +320,13 @@ def draw_bike(ctx, x, y, scale=1.0, body="#B23A2E", t=0.0, light=0.0, facing="ri
     ctx.set_source_rgba(*hex_rgba(body))
     ctx.fill_preserve()
     ink(ctx, 3.2)
-    # seat
+    # subtle fuel tank stripe
+    ctx.set_source_rgba(1.0, 1.0, 1.0, 0.16)
+    ctx.set_line_width(4.0)
+    ctx.move_to(-54, -142)
+    ctx.curve_to(-18, -162, 26, -162, 62, -144)
+    ctx.stroke()
+    # seat + rear grab rail
     ctx.move_to(-158, -132)
     ctx.curve_to(-126, -156, -64, -152, -30, -136)
     ctx.line_to(-30, -114)
@@ -207,6 +335,7 @@ def draw_bike(ctx, x, y, scale=1.0, body="#B23A2E", t=0.0, light=0.0, facing="ri
     ctx.set_source_rgba(*hex_rgba("#19191C"))
     ctx.fill_preserve()
     ink(ctx, 3.0)
+    line(ctx, -162, -134, -134, -146, "#666B74", 4.0)
     # rear fender + tail light
     ctx.move_to(-170, -116)
     ctx.curve_to(-150, -150, -110, -150, -96, -124)
@@ -215,10 +344,13 @@ def draw_bike(ctx, x, y, scale=1.0, body="#B23A2E", t=0.0, light=0.0, facing="ri
     ctx.fill_preserve()
     ink(ctx, 2.6)
     rect(ctx, -176, -128, 16, 10, "#D62828", 2.0)
-    # fork + handlebar
+    # fork, instrument pod + handlebar + rear-view mirror
     line(ctx, 104, -62, 80, -176, "#9AA0A8", 9.0)
-    line(ctx, 80, -176, 56, -196, "#2B2E33", 6.0)
-    line(ctx, 80, -176, 98, -190, "#2B2E33", 6.0)
+    rect(ctx, 74, -184, 20, 14, "#23262B", 2.2)
+    line(ctx, 80, -176, 54, -194, "#2B2E33", 6.0)
+    line(ctx, 80, -176, 96, -188, "#2B2E33", 5.5)
+    line(ctx, 68, -186, 62, -210, "#464A52", 2.6)
+    ellipse(ctx, 58, -214, 10, 6, "#2A2E35", 2.0)
     # headlight
     circle(ctx, 96, -152, 17, "#FFE9A8" if light > 0.01 else "#B8B29A", 3.0)
     if light > 0.01:
@@ -284,27 +416,42 @@ def draw_iron_box(ctx, x, y, scale=1.0, open_=0.0):
 
 
 def draw_hanging_cloth(ctx, x, y, t, w=250, h=430, sway=1.0, color="#E9E6DF", alpha=1.0):
-    """White cloth hanging from a rope at (x, y)."""
-    s1 = math.sin(t * 1.7) * 26 * sway
-    s2 = math.sin(t * 2.3 + 1.1) * 14 * sway
-    ctx.move_to(x - w / 2, y)
-    ctx.line_to(x + w / 2, y)
-    ctx.curve_to(x + w / 2 + s2 * 0.5, y + h * 0.4, x + w / 2 + s1, y + h * 0.75, x + w / 2 - 18 + s1, y + h)
-    ctx.curve_to(x + w * 0.2 + s1, y + h + 26, x - w * 0.2 + s1, y + h - 22, x - w / 2 + 14 + s1, y + h + 8)
-    ctx.curve_to(x - w / 2 + s1 * 0.6, y + h * 0.7, x - w / 2 + s2 * 0.4, y + h * 0.35, x - w / 2, y)
+    """White cloth/dupatta hanging from a clothes rope at (x, y) with wooden pegs & soft folds."""
+    s1 = math.sin(t * 1.7) * 24 * sway
+    s2 = math.sin(t * 2.3 + 1.1) * 13 * sway
+    # Clothesline rope with gentle sag across room
+    ctx.set_source_rgba(*hex_rgba("#6B5A45", alpha))
+    ctx.set_line_width(3.8)
+    ctx.move_to(x - w / 2 - 160, y - 14)
+    ctx.curve_to(x - 60, y + 3, x + 60, y + 3, x + w / 2 + 160, y - 14)
+    ctx.stroke()
+
+    # Draped white garment silhouette
+    ctx.move_to(x - w * 0.44, y - 2)
+    ctx.curve_to(x - w * 0.16, y + 6, x + w * 0.16, y + 6, x + w * 0.44, y - 2)
+    ctx.curve_to(x + w * 0.48 + s2 * 0.5, y + h * 0.40, x + w * 0.46 + s1, y + h * 0.76, x + w * 0.38 + s1, y + h)
+    ctx.curve_to(x + w * 0.16 + s1, y + h + 22, x - w * 0.16 + s1, y + h - 18, x - w * 0.40 + s1, y + h + 6)
+    ctx.curve_to(x - w * 0.46 + s1 * 0.65, y + h * 0.72, x - w * 0.47 + s2 * 0.4, y + h * 0.36, x - w * 0.44, y - 2)
     ctx.close_path()
     ctx.set_source_rgba(*hex_rgba(color, alpha))
     ctx.fill_preserve()
-    ink(ctx, 3.2)
-    # folds
-    ctx.set_source_rgba(0.1, 0.1, 0.12, 0.20 * alpha)
-    ctx.set_line_width(2.4)
-    for k in (-0.28, -0.05, 0.2):
-        ctx.move_to(x + k * w, y + 14)
-        ctx.curve_to(x + k * w + s2 * 0.4, y + h * 0.4, x + k * w + s1 * 0.8, y + h * 0.7, x + k * w + s1, y + h - 16)
+    ink(ctx, 3.0, alpha=0.92 * alpha)
+
+    # Subtle fabric shadow folds & woven border stripe at bottom hem
+    ctx.set_source_rgba(0.10, 0.11, 0.15, 0.22 * alpha)
+    ctx.set_line_width(2.2)
+    for k in (-0.25, -0.03, 0.21):
+        ctx.move_to(x + k * w, y + 12)
+        ctx.curve_to(
+            x + k * w + s2 * 0.4, y + h * 0.42,
+            x + k * w + s1 * 0.82, y + h * 0.74,
+            x + k * w + s1, y + h - 14,
+        )
         ctx.stroke()
-    # rope
-    line(ctx, x - w / 2 - 120, y - 4, x + w / 2 + 120, y - 4, "#6B5A45", 4.0)
+
+    # Wooden clothes-pegs gripping top corners
+    for px in (x - w * 0.34, x + w * 0.34):
+        rect(ctx, px - 5, y - 14, 10, 24, "#8C6843", 2.0, alpha=alpha)
 
 
 def draw_tube_light(ctx, x, y, t, length=300, on=1.0, flicker=0.0):

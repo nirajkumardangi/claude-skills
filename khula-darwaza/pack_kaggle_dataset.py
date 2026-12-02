@@ -1,27 +1,51 @@
 #!/usr/bin/env python3
 """Package KHULA DARWAZA (Part 1) + engine + fonts + offline wheels into /home/user/claude-skills/dataset.zip for Kaggle."""
 import os
+import tempfile
 import zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_ZIP = os.path.join(REPO, "dataset.zip")
-FONTS_SRC = "/home/user/fonts"
-WHEELS_SRC = "/tmp/pkg_check"
+FONT_CANDIDATES = ["/tmp/dataset_assets/fonts", "/tmp/fonts", "/home/user/fonts"]
+WHEEL_CANDIDATES = ["/tmp/dataset_assets/wheels", "/tmp/pkg_check"]
 
-README = """# KHULA DARWAZA (Part 1) — Kaggle Dual-T4 GPU Render Dataset
+README = """# KHULA DARWAZA (Part 1) — Kaggle Dual-T4 GPU Render Dataset (v2 Clean Hindi Edition)
 
 Attach this dataset to `khula-darwaza-kaggle-t4x2.ipynb` on Kaggle with Accelerator set to **GPU T4 x2**.
 
 ## Contents
-- `khula-darwaza/`: Storyboard (`film/ch1.py`–`ch8.py`), director, procedural SFX, captions, voiceover (`audio/voiceover.mp3`), `timing.json`, and `lipsync.json`.
-- `manish-the-tech-horror-studio/scripts/`: 2D puppet & vector engine (`horror_engine.py`, `helper.js`) with Dual-GPU `h264_nvenc` support.
-- `fonts/`: Bundled `Liberation Serif`, `Noto Sans`, `Noto Sans Devanagari`, and `Tinos` TTF fonts for Cairo & FFmpeg `libass`.
+- `khula-darwaza/`: Storyboard (`film/ch1.py`–`ch8.py`), director with smooth pose blending, HarfBuzz/Pillow Hindi Devanagari typography (`common.py`), inserts (`inserts.py`), sets (`sets.py`), procedural SFX, voiceover (`audio/voiceover.mp3`), `timing.json`, and `lipsync.json`.
+- `manish-the-tech-horror-studio/scripts/`: Upgraded v11 2D anatomical puppet & vector engine (`horror_engine.py`, `helper.js`) with 5-finger articulated hands, 2-segment limbs, and Dual-GPU `h264_nvenc` support.
+- `fonts/`: Bundled `Noto Sans Devanagari`, `Noto Sans`, `Liberation Serif`, and `Tinos` TTF fonts for HarfBuzz/Pillow Hindi Devanagari shaping.
 - `wheels/`: Offline Python wheels (`cairocffi`, `soundfile`, `cffi`, `pycparser`) for Python 3.10–3.13.
 """
 
 
+def _first_existing_dir(paths):
+    for p in paths:
+        if p and os.path.isdir(p) and os.listdir(p):
+            return p
+    return None
+
+
 def build_dataset_zip(out_zip=OUT_ZIP):
     entries = []
+    tmp_extract = None
+
+    fonts_src = _first_existing_dir(FONT_CANDIDATES)
+    wheels_src = _first_existing_dir(WHEEL_CANDIDATES)
+
+    # Self-contained fallback: preserve bundled fonts/wheels from an existing dataset.zip if present
+    if (not fonts_src or not wheels_src) and os.path.isfile(out_zip):
+        tmp_extract = tempfile.mkdtemp(prefix="kd_assets_")
+        with zipfile.ZipFile(out_zip, "r") as old_zf:
+            for member in old_zf.namelist():
+                if member.startswith(("fonts/", "wheels/")) and not member.endswith("/"):
+                    old_zf.extract(member, tmp_extract)
+        if not fonts_src and os.path.isdir(os.path.join(tmp_extract, "fonts")):
+            fonts_src = os.path.join(tmp_extract, "fonts")
+        if not wheels_src and os.path.isdir(os.path.join(tmp_extract, "wheels")):
+            wheels_src = os.path.join(tmp_extract, "wheels")
 
     # 1. khula-darwaza project files (excluding build/, __pycache__, .pyc)
     kd_root = os.path.join(REPO, "khula-darwaza")
@@ -44,22 +68,28 @@ def build_dataset_zip(out_zip=OUT_ZIP):
             rel = f"manish-the-tech-horror-studio/scripts/{fn}"
             entries.append((full, rel))
 
-    # 3. Bundled TTF fonts
-    if os.path.isdir(FONTS_SRC):
-        for fn in sorted(os.listdir(FONTS_SRC)):
+    # 3. Bundled TTF fonts (including NotoSansDevanagari Regular & Bold)
+    if fonts_src and os.path.isdir(fonts_src):
+        for fn in sorted(os.listdir(fonts_src)):
             if fn.lower().endswith(".ttf"):
-                entries.append((os.path.join(FONTS_SRC, fn), f"fonts/{fn}"))
+                entries.append((os.path.join(fonts_src, fn), f"fonts/{fn}"))
+    else:
+        raise RuntimeError("No bundled fonts directory found for dataset.zip!")
 
     # 4. Offline wheels
-    if os.path.isdir(WHEELS_SRC):
-        for fn in sorted(os.listdir(WHEELS_SRC)):
+    if wheels_src and os.path.isdir(wheels_src):
+        for fn in sorted(os.listdir(wheels_src)):
             if fn.lower().endswith(".whl"):
-                entries.append((os.path.join(WHEELS_SRC, fn), f"wheels/{fn}"))
+                entries.append((os.path.join(wheels_src, fn), f"wheels/{fn}"))
+    else:
+        raise RuntimeError("No offline wheels directory found for dataset.zip!")
 
-    with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    tmp_out = out_zip + ".tmp"
+    with zipfile.ZipFile(tmp_out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         zf.writestr("README_DATASET.md", README)
         for full, rel in entries:
             zf.write(full, rel)
+    os.replace(tmp_out, out_zip)
 
     size_mb = os.path.getsize(out_zip) / (1024 * 1024)
     print(f"Created {out_zip} ({size_mb:.2f} MB, {len(entries) + 1} files)")

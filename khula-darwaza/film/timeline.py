@@ -7,14 +7,14 @@ END_DUR = 5.0
 TAIL = 0.35          # breathing room after the last word of a chapter before its card
 
 CARD_TEXT = [
-    ("CHAPTER 1 - KHATAM", "Woh aurat kaun thi?", "CHAPTER 2"),
-    ("CHAPTER 2 - KHATAM", "Band flat mein kaun tha?", "CHAPTER 3"),
-    ("CHAPTER 3 - KHATAM", "Vivek itna madadgaar kyun tha?", "CHAPTER 4"),
-    ("CHAPTER 4 - KHATAM", "Unko Maa ke baare mein kaise pata chala?", "CHAPTER 5"),
-    ("CHAPTER 5 - KHATAM", "Darwaze ke peeche kya tha?", "CHAPTER 6"),
-    ("CHAPTER 6 - KHATAM", "Woh aurat Vivek se kyun darti hai?", "CHAPTER 7"),
-    ("CHAPTER 7 - KHATAM", "Vivek jhooth bol raha tha!", "CHAPTER 8"),
-    ("PART 1 - KHATAM", "Lekin kahani yahin nahi rukti...", "PART 2"),
+    ("अध्याय १ समाप्त", "वो औरत कौन थी?", "अध्याय २"),
+    ("अध्याय २ समाप्त", "बंद फ़्लैट में कौन खड़ा था?", "अध्याय ३"),
+    ("अध्याय ३ समाप्त", "विवेक इतना मददगार क्यों था?", "अध्याय ४"),
+    ("अध्याय ४ समाप्त", "उसे माँ के बारे में कैसे पता चला?", "अध्याय ५"),
+    ("अध्याय ५ समाप्त", "दरवाज़े के पीछे क्या था?", "अध्याय ६"),
+    ("अध्याय ६ समाप्त", "वो औरत विवेक से क्यों डरती है?", "अध्याय ७"),
+    ("अध्याय ७ समाप्त", "विवेक झूठ बोल रहा था!", "अध्याय ८"),
+    ("भाग १ समाप्त", "पर कहानी यहीं नहीं रुकती...", "भाग २ जल्द..."),
 ]
 
 
