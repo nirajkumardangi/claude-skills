@@ -45,6 +45,7 @@ FINAL = os.environ.get("KHULA_FINAL_MP4") or os.path.join(ROOT, "khula-darwaza-p
 FONTS_DIR = os.environ.get("HORROR_FONTS_DIR") or (
     os.path.join(REPO, "fonts") if os.path.isdir(os.path.join(REPO, "fonts")) else None
 )
+CAPTIONS_DEFAULT = os.environ.get("KHULA_CAPTIONS", "0").strip().lower() in ("1", "true", "yes")
 
 
 def _candidate_ffmpegs():
@@ -87,22 +88,36 @@ def detect_gpus():
     return []
 
 
+def _has_raqm():
+    try:
+        from PIL import ImageFont
+        return bool(getattr(ImageFont.core, "HAVE_RAQM", False))
+    except Exception:
+        return False
+
+
 def probe_encoder():
-    """Probe real 2-frame BGRA -> ASS -> H.264 encode across detected T4 GPUs; fall back cleanly to libx264."""
+    """Probe real 2-frame BGRA -> H.264 encode across detected T4 GPUs; fall back cleanly to libx264."""
     gpus = detect_gpus()
     ffmpegs = _candidate_ffmpegs()
     raw_two_frames = b"\x00" * (320 * 180 * 4 * 2)
+    raqm_ok = _has_raqm()
 
-    with tempfile.NamedTemporaryFile("w", suffix=".ass", encoding="utf-8", delete=False) as af:
-        _generate_ass_python([{"start": 0.0, "end": 0.1, "text": "Probe check", "type": "narrator"}], af.name)
-        probe_ass = af.name
+    probe_ass = None
+    if CAPTIONS_DEFAULT:
+        with tempfile.NamedTemporaryFile("w", suffix=".ass", encoding="utf-8", delete=False) as af:
+            _generate_ass_python([{"start": 0.0, "end": 0.1, "text": "Probe check", "type": "narrator"}], af.name)
+            probe_ass = af.name
 
     try:
-        esc_ass = he._ff_escape_filter_path(probe_ass)
-        vf_str = f"ass=filename='{esc_ass}',format=yuv420p"
-        if FONTS_DIR and os.path.isdir(FONTS_DIR):
-            esc_fdir = he._ff_escape_filter_path(FONTS_DIR)
-            vf_str = f"ass=filename='{esc_ass}':fontsdir='{esc_fdir}',format=yuv420p"
+        if probe_ass:
+            esc_ass = he._ff_escape_filter_path(probe_ass)
+            vf_str = f"ass=filename='{esc_ass}',format=yuv420p"
+            if FONTS_DIR and os.path.isdir(FONTS_DIR):
+                esc_fdir = he._ff_escape_filter_path(FONTS_DIR)
+                vf_str = f"ass=filename='{esc_ass}':fontsdir='{esc_fdir}',format=yuv420p"
+        else:
+            vf_str = "format=yuv420p"
 
         if gpus:
             for exe in ffmpegs:
@@ -138,9 +153,10 @@ def probe_encoder():
                             nvenc_preset=preset,
                             ffmpeg_bin=exe,
                             gpus=gpus,
+                            raqm_devanagari=raqm_ok,
+                            captions=CAPTIONS_DEFAULT,
                         )
 
-        # Pick first ffmpeg that supports libass for CPU fallback
         chosen_exe = ffmpegs[0]
         for exe in ffmpegs:
             with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf:
@@ -168,9 +184,11 @@ def probe_encoder():
             nvenc_preset="p4",
             ffmpeg_bin=chosen_exe,
             gpus=[],
+            raqm_devanagari=raqm_ok,
+            captions=CAPTIONS_DEFAULT,
         )
     finally:
-        if os.path.exists(probe_ass):
+        if probe_ass and os.path.exists(probe_ass):
             os.remove(probe_ass)
 
 
@@ -289,7 +307,7 @@ def render(
     out_mp4,
     base,
     audio=True,
-    captions=True,
+    captions=CAPTIONS_DEFAULT,
     gpu_id=None,
     encoder=None,
     nvenc_preset="p4",

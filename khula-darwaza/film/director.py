@@ -46,11 +46,24 @@ class Track:
     def eval(self, T):
         keys = self._sorted()
         state = dict(self.default)
+        prev_pose = state.get("pose")
+        cur_pose = prev_pose
+        pose_change_t = None
         for t, d in keys:
             if t <= T + 1e-9:
+                if "pose" in d and d["pose"] != cur_pose:
+                    prev_pose = cur_pose
+                    cur_pose = d["pose"]
+                    pose_change_t = t
                 for k, v in d.items():
                     if not _is_num(v):
                         state[k] = v
+        if pose_change_t is not None and prev_pose and prev_pose != cur_pose:
+            state["_prev_pose"] = prev_pose
+            state["_pose_blend"] = max(0.0, min(1.0, (T - pose_change_t) / 0.24))
+        else:
+            state["_prev_pose"] = None
+            state["_pose_blend"] = 1.0
         names = set()
         for t, d in keys:
             for k, v in d.items():
@@ -312,7 +325,8 @@ class Film:
             pose=st["pose"], prop=st["prop"], mouth_state=mouth, emotion=st["emotion"],
             walk_phase=st["x"] / (st["scale"] * 26.0), back_view=st["back_view"],
             eyes_closed=st["eyes_closed"], tremble=st["tremble"], sweat=st["sweat"], tears=st["tears"],
-            red_eyes=st["red_eyes"], cast_shadow=st["cast_shadow"], **dna)
+            red_eyes=st["red_eyes"], cast_shadow=st["cast_shadow"],
+            prev_pose=st.get("_prev_pose"), pose_blend=st.get("_pose_blend", 1.0), **dna)
 
     def _draw_props(self, ctx, shot, T, front):
         for p in shot.props:
@@ -418,18 +432,19 @@ class Film:
                     v = riders[name].eval(T)
                     self._draw_vehicle(ctx, riders[name], T)
                     B = v["scale"]
-                    P = B * 0.74                      # rider is drawn a little smaller than the bike
+                    P = B * 0.78                      # scaled cleanly to motorcycle frame
                     sign = 1 if v["facing"] == "right" else -1
                     st = dict(st)
-                    st["x"] = v["x"] - sign * 94 * B   # hip on the seat
-                    st["y"] = v["y"] - 150 * B + 150 * P
+                    st["x"] = v["x"] - sign * 58 * B   # pelvis on saddle, boots on footpegs, hands on handlebars
+                    st["y"] = v["y"] - 144 * B + 122 * P
                     st["facing"] = v["facing"]
                     st["cast_shadow"] = False
+                    r_pose = "riding" if st["pose"] in ("idle", "reach") else st["pose"]
                     mouth = self._mouth_for(name, st, t)
                     dna = {k: val for k, val in self.cast[name].items() if k not in ACTOR_DEFAULTS}
                     he.draw_full_body_puppet_34(
-                        ctx, st["x"], st["y"], scale=P, t=T, facing=st["facing"], posture=st["posture"],
-                        pose=st["pose"], prop=st["prop"], mouth_state=mouth, emotion=st["emotion"],
+                        ctx, st["x"], st["y"], scale=P, t=T, facing=st["facing"], posture="sitting",
+                        pose=r_pose, prop=st["prop"], mouth_state=mouth, emotion=st["emotion"],
                         walk_phase=0.0, back_view=st["back_view"], eyes_closed=st["eyes_closed"],
                         tremble=st["tremble"], sweat=st["sweat"], tears=st["tears"],
                         red_eyes=st["red_eyes"], cast_shadow=False, **dna)
@@ -528,14 +543,8 @@ class Film:
                     ctx.set_line_width(6.0)
                     ctx.stroke()
             elif k == "callout":
-                _, t0, t1, txt, x, y, size, col = fx[:8]
-                if len(fx) > 8 and fx[8] == "stage" and shot.insert is None:
-                    x, y = self.to_screen(shot, t, x, y)
-                if t0 <= t < t1:
-                    u = min(1.0, (t - t0) / 0.14)
-                    sc = 0.6 + 0.4 * he.ease_out(u)
-                    he.draw_callout_text(ctx, txt, x, y, size=int(size * sc), color_hex=col,
-                                         angle_deg=-5.0 + 3.0 * math.sin(t * 9.0))
+                # Floating callout labels disabled: visual storytelling & clean diegetic Hindi only
+                pass
         self.vignette(ctx)
 
     def render_video(self, ctx, T):

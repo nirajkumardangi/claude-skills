@@ -659,60 +659,162 @@ def draw_character_bust(
 # ============================================================================
 # 4. ARTICULATED 5-FINGER HAND & FOREARM (FOR CLOSE-UP ACTION SHOTS)
 # ============================================================================
-def draw_articulated_hand(ctx, x, y, angle=0.0, scale=1.0, skin="#8D5A3B", sleeve="#E8E2D8", bangles=None, ink_outline=False, flip_x=False):
+def draw_articulated_hand(
+    ctx,
+    x,
+    y,
+    angle=0.0,
+    scale=1.0,
+    skin="#8D5A3B",
+    sleeve="#E8E2D8",
+    bangles=None,
+    ink_outline=False,
+    flip_x=False,
+    grip=0.0,
+    spread=0.22,
+):
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(angle)
-    if flip_x:
-        ctx.scale(-scale, scale)
-    else:
-        ctx.scale(scale, scale)
+    ctx.scale(-scale if flip_x else scale, scale)
 
-    # Forearm / sleeve
-    ctx.rectangle(-340, -34, 260, 68)
-    ctx.set_source_rgba(*hex_rgba(sleeve))
+    sr, sg, sb, _ = hex_rgba(skin)
+    slr, slg, slb, _ = hex_rgba(sleeve)
+
+    # Wrist bridge (continuous forearm entering sleeve cuff seamlessly)
+    ctx.move_to(-106, -22)
+    ctx.line_to(-38, -21)
+    ctx.line_to(-38, 22)
+    ctx.line_to(-106, 24)
+    ctx.close_path()
+    ctx.set_source_rgba(sr * 0.94, sg * 0.94, sb * 0.94, 1.0)
     ctx.fill_preserve()
-    _stroke_if_ink(ctx, ink_outline, 3.5)
+    _stroke_if_ink(ctx, ink_outline, 2.8)
 
-    # Bangles (optional list of hex colors)
-    if bangles:
-        for idx, bcol in enumerate(bangles):
-            ctx.rectangle(-96 + idx * 10, -36, 7, 72)
-            ctx.set_source_rgba(*hex_rgba(bcol))
+    def _continuous_finger(bx, by, l1, l2, l3, w0, base_sp, grip_mul, sh):
+        """Single continuous organic 3-phalanx finger contour (no robotic joint rings)."""
+        a1 = base_sp * (0.4 + spread * 0.85) + grip * 0.68 * grip_mul
+        a2 = a1 + grip * 0.85 * grip_mul + 0.05
+        a3 = a2 + grip * 0.72 * grip_mul + 0.04
+        j1x, j1y = bx + math.cos(a1) * l1, by + math.sin(a1) * l1
+        j2x, j2y = j1x + math.cos(a2) * l2, j1y + math.sin(a2) * l2
+        tx, ty = j2x + math.cos(a3) * l3, j2y + math.sin(a3) * l3
+
+        n1x, n1y = -math.sin(a1), math.cos(a1)
+        n2x, n2y = -math.sin(a2), math.cos(a2)
+        n3x, n3y = -math.sin(a3), math.cos(a3)
+        w1, w2, w3 = w0 * 0.90, w0 * 0.78, w0 * 0.65
+
+        ctx.move_to(bx + n1x * w0, by + n1y * w0)
+        ctx.line_to(j1x + n1x * w1, j1y + n1y * w1)
+        ctx.line_to(j2x + n2x * w2, j2y + n2y * w2)
+        ctx.line_to(tx + n3x * w3, ty + n3y * w3)
+        ctx.arc(tx, ty, w3, a3 + math.pi * 0.5, a3 - math.pi * 0.5)
+        ctx.line_to(j2x - n2x * w2, j2y - n2y * w2)
+        ctx.line_to(j1x - n1x * w1, j1y - n1y * w1)
+        ctx.line_to(bx - n1x * w0, by - n1y * w0)
+        ctx.close_path()
+        ctx.set_source_rgba(min(1.0, sr * sh), min(1.0, sg * sh), min(1.0, sb * sh), 1.0)
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_outline, 2.3)
+
+        # Subtle skin knuckle creases (soft lines, not black circles)
+        ctx.set_source_rgba(sr * 0.52, sg * 0.44, sb * 0.40, 0.45)
+        ctx.set_line_width(1.3)
+        for jx_k, jy_k, nx_k, ny_k, wk in ((j1x, j1y, n1x, n1y, w1 * 0.55), (j2x, j2y, n2x, n2y, w2 * 0.50)):
+            ctx.move_to(jx_k - nx_k * wk, jy_k - ny_k * wk)
+            ctx.line_to(jx_k + nx_k * wk, jy_k + ny_k * wk)
+            ctx.stroke()
+
+        # Subtle fingernail
+        if grip < 0.55:
+            cx_n = tx - math.cos(a3) * (w3 * 0.85)
+            cy_n = ty - math.sin(a3) * (w3 * 0.85)
+            ctx.save()
+            ctx.translate(cx_n, cy_n)
+            ctx.rotate(a3)
+            ctx.scale(w3 * 0.85, w3 * 0.60)
+            ctx.arc(0, 0, 1.0, 0, math.tau)
+            ctx.restore()
+            ctx.set_source_rgba(min(1.0, sr * 1.15 + 0.08), min(1.0, sg * 1.11 + 0.06), min(1.0, sb * 1.09 + 0.06), 0.70)
             ctx.fill()
 
-    # Palm
-    ctx.move_to(-80, -30)
-    ctx.line_to(10, -34)
-    ctx.curve_to(35, -34, 42, -10, 42, 0)
-    ctx.curve_to(42, 16, 30, 32, 8, 32)
-    ctx.line_to(-80, 28)
-    ctx.close_path()
-    ctx.set_source_rgba(*hex_rgba(skin))
-    ctx.fill_preserve()
-    _stroke_if_ink(ctx, ink_outline, 3.2)
-
-    # 4 Fingers + Thumb (distinct curved capsules)
-    fingers = [
-        (36, -24, 58, 13, -0.08),
-        (40, -9,  66, 13, 0.0),
-        (38, 6,   62, 13, 0.06),
-        (32, 20,  50, 12, 0.14),
-        (6,  -30, 44, 14, -0.58)  # Thumb
+    # 4 Fingers back-to-front (little -> ring -> middle -> index)
+    finger_specs = [
+        (24, 21, 22, 16, 12, 5.5, 0.22, 1.08, 0.88),
+        (30, 7,  26, 19, 14, 6.2, 0.07, 1.03, 0.93),
+        (33, -7, 29, 21, 15, 6.6, -0.04, 1.00, 0.97),
+        (30, -21, 26, 19, 14, 6.2, -0.16, 0.96, 1.00),
     ]
-    for fx, fy, fl, fw, fa in fingers:
-        ctx.save()
-        ctx.translate(fx, fy)
-        ctx.rotate(fa)
-        ctx.move_to(0, -fw / 2)
-        ctx.line_to(fl - fw / 2, -fw / 2)
-        ctx.arc(fl - fw / 2, 0, fw / 2, -math.pi / 2, math.pi / 2)
-        ctx.line_to(0, fw / 2)
-        ctx.close_path()
-        ctx.set_source_rgba(*hex_rgba(skin))
-        ctx.fill_preserve()
-        _stroke_if_ink(ctx, ink_outline, 2.8)
-        ctx.restore()
+    for spec in finger_specs:
+        _continuous_finger(*spec)
+
+    # Sculpted metacarpal palm merging cleanly over finger bases & wrist
+    ctx.move_to(-52, -21)
+    ctx.curve_to(-20, -30, 16, -32, 33, -25)
+    ctx.curve_to(41, -13, 41, 14, 28, 27)
+    ctx.curve_to(8, 32, -22, 28, -52, 22)
+    ctx.close_path()
+    ctx.set_source_rgba(sr, sg, sb, 1.0)
+    ctx.fill_preserve()
+    _stroke_if_ink(ctx, ink_outline, 2.7)
+    # Cover wrist seam inside palm
+    ctx.rectangle(-56, -19, 10, 38)
+    ctx.set_source_rgba(sr, sg, sb, 1.0)
+    ctx.fill()
+
+    # Subtle palmar crease
+    ctx.set_source_rgba(sr * 0.52, sg * 0.45, sb * 0.42, 0.40)
+    ctx.set_line_width(1.5)
+    ctx.move_to(-14, -15)
+    ctx.curve_to(4, -4, 10, 9, 0, 20)
+    ctx.stroke()
+
+    # Opposable continuous thumb
+    ta1 = -0.64 - spread * 0.26 + grip * 0.58
+    ta2 = ta1 + 0.18 + grip * 0.62
+    tbx, tby = -8, -19
+    tjx, tjy = tbx + math.cos(ta1) * 24, tby + math.sin(ta1) * 24
+    ttx, tty = tjx + math.cos(ta2) * 19, tjy + math.sin(ta2) * 19
+    tn1x, tn1y = -math.sin(ta1), math.cos(ta1)
+    tn2x, tn2y = -math.sin(ta2), math.cos(ta2)
+    ctx.move_to(tbx + tn1x * 7.8, tby + tn1y * 7.8)
+    ctx.line_to(tjx + tn1x * 6.6, tjy + tn1y * 6.6)
+    ctx.line_to(ttx + tn2x * 5.3, tty + tn2y * 5.3)
+    ctx.arc(ttx, tty, 5.3, ta2 + math.pi * 0.5, ta2 - math.pi * 0.5)
+    ctx.line_to(tjx - tn2x * 6.6, tjy - tn2y * 6.6)
+    ctx.line_to(tbx - tn1x * 7.2, tby - tn1y * 7.2)
+    ctx.close_path()
+    ctx.set_source_rgba(min(1.0, sr * 1.02), min(1.0, sg * 1.02), min(1.0, sb * 1.02), 1.0)
+    ctx.fill_preserve()
+    _stroke_if_ink(ctx, ink_outline, 2.4)
+    # Blend thumb base seamlessly into palm
+    ctx.arc(tbx + 2, tby + 3, 6.2, 0, math.tau)
+    ctx.set_source_rgba(sr, sg, sb, 1.0)
+    ctx.fill()
+
+    # Tapered sleeve drawn LAST over wrist entry so cuff overlaps forearm naturally
+    ctx.move_to(-330, -44)
+    ctx.curve_to(-230, -40, -148, -34, -80, -28)
+    ctx.curve_to(-74, -10, -74, 10, -80, 30)
+    ctx.curve_to(-148, 36, -230, 42, -330, 46)
+    ctx.close_path()
+    lg_sl = cairo.LinearGradient(-200, -44, -200, 46)
+    lg_sl.add_color_stop_rgba(0.0, min(1.0, slr * 1.12), min(1.0, slg * 1.12), min(1.0, slb * 1.12), 1.0)
+    lg_sl.add_color_stop_rgba(1.0, slr * 0.74, slg * 0.74, slb * 0.74, 1.0)
+    ctx.set_source(lg_sl)
+    ctx.fill_preserve()
+    _stroke_if_ink(ctx, ink_outline, 3.4)
+
+    if bangles:
+        for idx, bcol in enumerate(bangles):
+            ctx.save()
+            ctx.translate(-68 + idx * 9, 0)
+            ctx.rectangle(-3, -25, 6, 50)
+            ctx.set_source_rgba(*hex_rgba(bcol))
+            ctx.fill_preserve()
+            _stroke_if_ink(ctx, ink_outline, 1.8)
+            ctx.restore()
 
     ctx.restore()
 
@@ -1556,166 +1658,687 @@ def draw_indian_bedroom(ctx, w=2800, h=1080, t=0.0, night=True):
 # ============================================================================
 # 11. STYLE B PRO: FULL-BODY 3/4 SIDE-ANGLED ORGANIC ARTICULATED PUPPET RIG
 # ============================================================================
-def _draw_two_segment_arm(ctx, sx, sy, upper_deg, fore_deg, skin, sleeve, ink_lw=3.2, prop="none", t=0.0):
-    """Organic 2-segment hinged arm (curved shoulder -> rounded elbow -> tapered forearm -> hand + prop)."""
-    ctx.save()
-    ctx.translate(sx, sy)
-    ctx.rotate(math.radians(upper_deg))
+def _shade_hex(hex_str, factor=0.85):
+    """Multiply RGB channels of a hex color by factor, clamped to [0, 255]."""
+    h = (hex_str or "#808080").lstrip("#")
+    if len(h) < 6:
+        return "#808080"
+    r = max(0, min(255, int(int(h[0:2], 16) * factor)))
+    g = max(0, min(255, int(int(h[2:4], 16) * factor)))
+    b = max(0, min(255, int(int(h[4:6], 16) * factor)))
+    return f"#{r:02X}{g:02X}{b:02X}"
 
-    # Upper arm (curved organic sleeve)
-    ctx.move_to(-13, 0)
-    ctx.curve_to(-14, 24, -12, 54, -10, 74)
-    ctx.curve_to(-4, 79, 4, 79, 10, 74)
-    ctx.curve_to(12, 54, 14, 24, 13, 0)
-    ctx.curve_to(8, -10, -8, -10, -13, 0)
-    ctx.close_path()
-    ctx.set_source_rgba(*hex_rgba(sleeve))
-    ctx.fill_preserve()
-    _stroke_if_ink(ctx, True, ink_lw)
 
-    # Elbow hinge -> Tapered organic forearm
-    ctx.translate(0, 72)
-    ctx.rotate(math.radians(fore_deg))
-    ctx.move_to(-9, 0)
-    ctx.curve_to(-10, 22, -8, 48, -6.5, 68)
-    ctx.line_to(6.5, 68)
-    ctx.curve_to(8, 48, 10, 22, 9, 0)
-    ctx.curve_to(5, -6, -5, -6, -9, 0)
-    ctx.close_path()
-    ctx.set_source_rgba(*hex_rgba(skin))
-    ctx.fill_preserve()
-    _stroke_if_ink(ctx, True, ink_lw)
-
-    # Organic palm + subtle thumb silhouette
-    ctx.translate(0, 70)
-    ctx.move_to(-7, -2)
-    ctx.curve_to(-10, 8, -6, 18, 2, 18)
-    ctx.curve_to(10, 18, 13, 10, 10, 2)
-    ctx.curve_to(13, -2, 10, -7, 4, -5)
-    ctx.close_path()
-    ctx.set_source_rgba(*hex_rgba(skin))
-    ctx.fill_preserve()
-    _stroke_if_ink(ctx, True, ink_lw * 0.85)
-
-    # Held prop
+def _draw_held_prop(ctx, prop, world_arm_rad, t=0.0):
+    """Draw a prop anchored inside the puppet's palm (between back palm and wrapped fingers)."""
     if prop == "ladle":
+        ctx.save()
         ctx.set_source_rgba(*hex_rgba("#9AA4B0"))
-        ctx.set_line_width(5.0)
-        ctx.move_to(0, 4)
-        ctx.line_to(58, 14)
+        ctx.set_line_width(4.8)
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        ctx.move_to(-2, 10)
+        ctx.line_to(56, 20)
         ctx.stroke()
-        ctx.arc(64, 16, 12, 0, math.tau)
+        ctx.arc(63, 22, 11, 0, math.tau)
+        ctx.set_source_rgba(*hex_rgba("#AEB8C4"))
         ctx.fill_preserve()
-        _stroke_if_ink(ctx, True, 2.5)
+        _stroke_if_ink(ctx, True, 2.4)
+        ctx.restore()
     elif prop == "phone":
-        _ink_rect(ctx, -4, -24, 18, 34, "#1C2430", lw=2.5)
-        ctx.set_source_rgba(0.65, 0.85, 1.0, 0.75)
-        ctx.rectangle(-1, -20, 12, 24)
+        ctx.save()
+        ctx.translate(7, 7)
+        ctx.rotate(-0.34)
+        _ink_rect(ctx, -9, -24, 19, 37, "#161C26", lw=2.3)
+        ctx.set_source_rgba(0.62, 0.86, 1.0, 0.88)
+        ctx.rectangle(-6.5, -20, 14, 28)
         ctx.fill()
+        ctx.set_source_rgba(1.0, 1.0, 1.0, 0.28)
+        ctx.rectangle(-5, -18, 4, 23)
+        ctx.fill()
+        ctx.restore()
     elif prop == "diya":
-        draw_flickering_diya(ctx, 18, 4, t, scale=0.45, ink_outline=True)
+        ctx.save()
+        ctx.translate(10, 14)
+        ctx.rotate(-world_arm_rad)
+        draw_flickering_diya(ctx, 8, -2, t, scale=0.44, ink_outline=True)
+        ctx.restore()
     elif prop == "plate":
         ctx.save()
-        ctx.translate(28, 0)
+        ctx.translate(18, 12)
+        ctx.rotate(-world_arm_rad)
         ctx.scale(1.0, 0.28)
-        ctx.arc(0, 0, 38, 0, math.tau)
-        ctx.set_source_rgba(*hex_rgba("#A2ACB6"))
+        ctx.arc(0, 0, 36, 0, math.tau)
+        ctx.set_source_rgba(*hex_rgba("#A6B0BA"))
         ctx.fill_preserve()
-        _stroke_if_ink(ctx, True, 2.8)
+        _stroke_if_ink(ctx, True, 2.6)
         ctx.restore()
     elif prop == "lantern":
-        draw_swinging_lantern(ctx, 8, 8, t, scale=0.65, ink_outline=True)
+        ctx.save()
+        ctx.translate(4, 14)
+        ctx.rotate(-world_arm_rad)
+        draw_swinging_lantern(ctx, 0, 4, t, scale=0.62, ink_outline=True)
+        ctx.restore()
     elif prop == "chai":
         ctx.save()
-        ctx.rotate(-math.radians(upper_deg + fore_deg))   # keep the glass upright
-        ctx.move_to(2, -30)
-        ctx.line_to(22, -30)
-        ctx.line_to(19, -4)
-        ctx.line_to(5, -4)
+        ctx.translate(6, 11)
+        ctx.rotate(-world_arm_rad)  # glass stays upright under gravity
+        ctx.move_to(-9, -18)
+        ctx.line_to(11, -18)
+        ctx.line_to(8.5, 10)
+        ctx.line_to(-6.5, 10)
         ctx.close_path()
-        ctx.set_source_rgba(*hex_rgba("#C9D6DF", 0.55))
+        ctx.set_source_rgba(*hex_rgba("#D4E2EC", 0.58))
         ctx.fill_preserve()
-        _stroke_if_ink(ctx, True, 2.2)
-        ctx.move_to(4, -22)
-        ctx.line_to(20, -22)
-        ctx.line_to(18.5, -6)
-        ctx.line_to(5.5, -6)
+        _stroke_if_ink(ctx, True, 2.0)
+        ctx.move_to(-7.2, -9)
+        ctx.line_to(9.2, -9)
+        ctx.line_to(7.5, 8.5)
+        ctx.line_to(-5.5, 8.5)
         ctx.close_path()
-        ctx.set_source_rgba(*hex_rgba("#B5651D", 0.95))
+        ctx.set_source_rgba(*hex_rgba("#B86820", 0.95))
         ctx.fill()
+        # Rim highlight
+        ctx.set_source_rgba(1.0, 1.0, 1.0, 0.45)
+        ctx.set_line_width(1.4)
+        ctx.move_to(-8, -17.5)
+        ctx.line_to(10, -17.5)
+        ctx.stroke()
         ctx.restore()
     elif prop == "slip":
         ctx.save()
-        ctx.rotate(-math.radians(upper_deg + fore_deg))
-        ctx.rotate(-0.18)
-        _ink_rect(ctx, -2, -22, 40, 26, "#F1EBDD", lw=2.2)
-        ctx.set_source_rgba(0.15, 0.13, 0.12, 0.8)
-        ctx.set_line_width(1.8)
-        for ly in (-15, -9):
+        ctx.translate(6, 12)
+        ctx.rotate(-world_arm_rad - 0.16)
+        _ink_rect(ctx, -2, -16, 38, 25, "#F3EDE0", lw=2.0)
+        ctx.set_source_rgba(0.16, 0.14, 0.13, 0.78)
+        ctx.set_line_width(1.6)
+        for ly in (-9, -3, 3):
             ctx.move_to(4, ly)
-            ctx.line_to(32, ly)
+            ctx.line_to(30 if ly < 0 else 22, ly)
             ctx.stroke()
         ctx.restore()
     elif prop == "bag":
         ctx.save()
-        ctx.rotate(-math.radians(upper_deg + fore_deg))   # bag hangs straight down
-        ctx.set_source_rgba(*hex_rgba("#2B2B2B"))
+        ctx.translate(2, 13)
+        ctx.rotate(-world_arm_rad)  # bag hangs vertically from gripped straps
+        ctx.set_source_rgba(*hex_rgba("#232528"))
         ctx.set_line_width(3.0)
-        ctx.move_to(0, 0)
-        ctx.line_to(-16, 26)
-        ctx.move_to(0, 0)
-        ctx.line_to(16, 26)
+        ctx.move_to(-2, -1)
+        ctx.line_to(-16, 24)
+        ctx.move_to(2, -1)
+        ctx.line_to(16, 24)
         ctx.stroke()
-        _ink_rect(ctx, -38, 24, 76, 62, "#E4572E", lw=3.0)
-        ctx.set_source_rgba(1.0, 1.0, 1.0, 0.16)
-        ctx.rectangle(-38, 24, 76, 10)
+        _ink_rect(ctx, -36, 22, 72, 58, "#DF542C", lw=2.8)
+        # Flap & reflective delivery stripe
+        ctx.set_source_rgba(0, 0, 0, 0.16)
+        ctx.rectangle(-36, 38, 72, 3)
         ctx.fill()
-        ctx.set_source_rgba(*hex_rgba("#2B2B2B"))
-        ctx.rectangle(-38, 50, 76, 6)
+        ctx.set_source_rgba(*hex_rgba("#24272C"))
+        ctx.rectangle(-36, 48, 72, 8)
+        ctx.fill()
+        ctx.set_source_rgba(0.92, 0.95, 0.98, 0.65)
+        ctx.rectangle(-30, 50.5, 60, 3)
         ctx.fill()
         ctx.restore()
     elif prop == "box":
         ctx.save()
-        ctx.rotate(-math.radians(upper_deg + fore_deg))
-        _ink_rect(ctx, -6, -34, 84, 50, "#3B4046", lw=3.0)
+        ctx.translate(6, 12)
+        ctx.rotate(-world_arm_rad)
+        _ink_rect(ctx, -8, -26, 78, 46, "#3C424A", lw=2.8)
         ctx.set_source_rgba(1.0, 1.0, 1.0, 0.10)
-        ctx.rectangle(-6, -34, 84, 8)
+        ctx.rectangle(-8, -26, 78, 7)
         ctx.fill()
-        ctx.set_source_rgba(0.05, 0.05, 0.05, 0.9)
-        ctx.set_line_width(2.4)
-        ctx.move_to(-6, -14)
-        ctx.line_to(78, -14)
+        ctx.set_source_rgba(0.06, 0.06, 0.07, 0.9)
+        ctx.set_line_width(2.2)
+        ctx.move_to(-8, -9)
+        ctx.line_to(70, -9)
         ctx.stroke()
-        _ink_rect(ctx, 28, -20, 16, 12, "#8A8F96", lw=2.0)
+        _ink_rect(ctx, 24, -14, 15, 11, "#949AA2", lw=1.8)
         ctx.restore()
 
+
+def _draw_puppet_hand(ctx, skin, ink_lw=2.8, mode="relaxed", prop="none", world_arm_rad=0.0, t=0.0):
+    """
+    Anatomical 5-finger puppet hand in forearm-distal coordinates:
+      +Y = wrist -> fingertips (distal), +X = radial (thumb/index), -X = ulnar (little finger).
+    Supports 'relaxed', 'open', 'point', 'reach', and 2-layer wrapped 'grip' around held props.
+    """
+    sr, sg, sb, _ = hex_rgba(skin)
+    flw = max(1.35, ink_lw * 0.52)
+    plw = max(1.65, ink_lw * 0.68)
+
+    def _digit(pts, w0, w1, shade=1.0):
+        """Tapered curved finger/thumb capsule along 3 control points [(x0,y0), (x1,y1), (x2,y2)]."""
+        (x0, y0), (x1, y1), (x2, y2) = pts
+        dx1, dy1 = x1 - x0, y1 - y0
+        l1 = max(1e-4, math.hypot(dx1, dy1))
+        nx0, ny0 = -dy1 / l1, dx1 / l1
+
+        dx2, dy2 = x2 - x1, y2 - y1
+        l2 = max(1e-4, math.hypot(dx2, dy2))
+        nx2, ny2 = -dy2 / l2, dx2 / l2
+        tip_ang = math.atan2(dy2, dx2)
+
+        nxm, nym = (nx0 + nx2) * 0.5, (ny0 + ny2) * 0.5
+        lm = max(1e-4, math.hypot(nxm, nym))
+        nxm, nym = nxm / lm, nym / lm
+        wm = (w0 + w1) * 0.52
+
+        ctx.move_to(x0 + nx0 * w0, y0 + ny0 * w0)
+        ctx.curve_to(
+            (x0 + x1) * 0.5 + nxm * wm, (y0 + y1) * 0.5 + nym * wm,
+            (x1 + x2) * 0.5 + nxm * wm, (y1 + y2) * 0.5 + nym * wm,
+            x2 + nx2 * w1, y2 + ny2 * w1,
+        )
+        ctx.arc(x2, y2, w1, tip_ang + math.pi * 0.5, tip_ang - math.pi * 0.5)
+        ctx.curve_to(
+            (x1 + x2) * 0.5 - nxm * wm, (y1 + y2) * 0.5 - nym * wm,
+            (x0 + x1) * 0.5 - nxm * wm, (y0 + y1) * 0.5 - nym * wm,
+            x0 - nx0 * w0, y0 - ny0 * w0,
+        )
+        ctx.close_path()
+        ctx.set_source_rgba(min(1.0, sr * shade), min(1.0, sg * shade), min(1.0, sb * shade), 1.0)
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_lw > 0, flw)
+
+    def _palm():
+        ctx.move_to(-5.6, -1.5)
+        ctx.curve_to(-7.0, 4.0, -6.8, 9.8, -5.0, 12.6)
+        ctx.curve_to(-1.5, 14.2, 3.2, 14.2, 6.2, 12.2)
+        ctx.curve_to(7.8, 8.8, 7.6, 3.5, 5.6, -1.5)
+        ctx.close_path()
+        ctx.set_source_rgba(sr, sg, sb, 1.0)
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_lw > 0, plw)
+        # Subtle palmar crease
+        ctx.set_source_rgba(sr * 0.55, sg * 0.46, sb * 0.42, 0.36)
+        ctx.set_line_width(1.1)
+        ctx.move_to(-2.5, 6.0)
+        ctx.curve_to(0.5, 8.2, 3.2, 8.0, 5.0, 5.5)
+        ctx.stroke()
+
+    if prop != "none" or mode == "grip":
+        # 1. Back palm
+        _palm()
+        # 2. Prop nestled inside palm
+        if prop != "none":
+            _draw_held_prop(ctx, prop, world_arm_rad, t=t)
+        # 3. Four wrapped fingers clasping around prop + opposing thumb
+        curl_specs = [
+            ([(-4.6, 11.2), (-2.0, 16.5), (2.2, 15.8)], 1.65, 1.35, 0.88),
+            ([(-1.8, 12.0), (1.0, 18.0), (5.2, 16.8)],  1.85, 1.45, 0.92),
+            ([(1.2, 12.2),  (4.0, 18.4), (8.0, 16.8)],  1.95, 1.50, 0.96),
+            ([(4.0, 11.6),  (6.8, 17.4), (10.0, 15.5)], 1.85, 1.45, 1.00),
+        ]
+        for pts, w0, w1, sh in curl_specs:
+            _digit(pts, w0, w1, sh)
+        _digit([(4.2, 4.0), (9.6, 7.8), (8.6, 13.0)], 2.25, 1.75, 1.02)
+        return
+
+    if mode == "open":
+        fingers = [
+            ([(-4.8, 11.0), (-6.8, 16.2), (-8.2, 20.4)], 1.55, 1.20, 0.88),  # Little
+            ([(-1.8, 12.0), (-2.6, 18.4), (-3.2, 23.8)], 1.75, 1.35, 0.93),  # Ring
+            ([(1.4, 12.4),  (1.8, 19.2),  (2.0, 25.0)],  1.85, 1.40, 0.97),  # Middle
+            ([(4.4, 11.6),  (6.0, 18.0),  (7.2, 23.4)],  1.75, 1.35, 1.00),  # Index
+        ]
+        for pts, w0, w1, sh in fingers:
+            _digit(pts, w0, w1, sh)
+        _palm()
+        _digit([(4.8, 4.2), (9.8, 7.6), (13.2, 12.0)], 2.20, 1.65, 1.02)     # Abducted thumb
+    elif mode == "point":
+        # Curled little/ring/middle fingers
+        curled = [
+            ([(-4.6, 11.0), (-3.6, 15.2), (-0.8, 14.2)], 1.60, 1.35, 0.86),
+            ([(-1.8, 11.8), (-0.8, 16.2), (2.0, 15.0)],  1.75, 1.45, 0.91),
+            ([(1.2, 12.0),  (2.2, 16.6),  (4.8, 15.2)],  1.85, 1.48, 0.95),
+        ]
+        for pts, w0, w1, sh in curled:
+            _digit(pts, w0, w1, sh)
+        # Extended index finger
+        _digit([(4.4, 11.2), (5.2, 18.4), (5.8, 25.4)], 1.85, 1.38, 1.00)
+        _palm()
+        # Thumb tucked over middle phalanges
+        _digit([(4.6, 4.2), (8.2, 8.8), (5.6, 13.6)], 2.20, 1.68, 1.02)
+    elif mode == "reach":
+        fingers = [
+            ([(-4.6, 11.0), (-4.2, 16.4), (-3.0, 20.8)], 1.55, 1.20, 0.88),
+            ([(-1.6, 12.0), (-0.8, 18.4), (0.6, 23.8)],  1.75, 1.35, 0.93),
+            ([(1.4, 12.4),  (2.4, 19.2),  (4.0, 24.8)],  1.85, 1.40, 0.97),
+            ([(4.4, 11.6),  (5.6, 18.2),  (7.2, 23.6)],  1.75, 1.35, 1.00),
+        ]
+        for pts, w0, w1, sh in fingers:
+            _digit(pts, w0, w1, sh)
+        _palm()
+        _digit([(4.8, 4.2), (9.2, 8.2), (11.6, 13.4)], 2.20, 1.65, 1.02)
+    else:
+        # 'relaxed' natural anatomical hand: gentle inward curve, distinct 4 fingers + thumb
+        fingers = [
+            ([(-4.6, 10.8), (-4.0, 15.4), (-2.4, 19.0)], 1.55, 1.22, 0.88),  # Little
+            ([(-1.7, 11.8), (-0.8, 17.2), (0.8, 21.6)],  1.75, 1.34, 0.93),  # Ring
+            ([(1.3, 12.2),  (2.2, 18.0),  (3.8, 22.8)],  1.85, 1.38, 0.97),  # Middle
+            ([(4.3, 11.4),  (5.2, 17.0),  (6.6, 21.4)],  1.75, 1.34, 1.00),  # Index
+        ]
+        for pts, w0, w1, sh in fingers:
+            _digit(pts, w0, w1, sh)
+        _palm()
+        _digit([(4.6, 3.8), (8.4, 8.6), (8.2, 14.4)], 2.15, 1.62, 1.02)      # Relaxed thumb
+
+
+def _draw_two_segment_arm(
+    ctx,
+    sx,
+    sy,
+    upper_deg,
+    fore_deg,
+    skin,
+    sleeve,
+    ink_lw=3.2,
+    prop="none",
+    t=0.0,
+    long_sleeve=True,
+    cuff_color=None,
+    hand_mode="relaxed",
+    is_back=False,
+):
+    """Organic 2-segment hinged arm with deltoid blend, forearm/sleeve taper, and 5-finger hand."""
+    arm_sleeve = _shade_hex(sleeve, 0.84) if is_back else sleeve
+    arm_skin = _shade_hex(skin, 0.88) if is_back else skin
+
+    ctx.save()
+    ctx.translate(sx, sy)
+    ctx.rotate(math.radians(upper_deg))
+
+    # Upper arm (deltoid -> elbow)
+    ctx.move_to(-12.5, -2)
+    ctx.curve_to(-13.8, 22, -11.8, 50, -9.8, 70)
+    ctx.curve_to(-4.5, 75, 4.5, 75, 9.8, 70)
+    ctx.curve_to(11.8, 50, 13.8, 22, 12.5, -2)
+    ctx.curve_to(7.5, -11, -7.5, -11, -12.5, -2)
+    ctx.close_path()
+    ctx.set_source_rgba(*hex_rgba(arm_sleeve))
+    ctx.fill_preserve()
+    _stroke_if_ink(ctx, ink_lw > 0, ink_lw)
+
+    # Elbow hinge -> Forearm
+    ctx.translate(0, 68)
+    ctx.rotate(math.radians(fore_deg))
+
+    if long_sleeve:
+        # Forearm covered by tailored jacket/shirt/kurta sleeve down to wrist cuff
+        ctx.move_to(-9.8, -1)
+        ctx.curve_to(-10.4, 20, -8.6, 45, -6.8, 63)
+        ctx.line_to(6.8, 63)
+        ctx.curve_to(8.6, 45, 10.4, 20, 9.8, -1)
+        ctx.curve_to(5.0, -6, -5.0, -6, -9.8, -1)
+        ctx.close_path()
+        ctx.set_source_rgba(*hex_rgba(arm_sleeve))
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_lw > 0, ink_lw)
+
+        # Seamless elbow interior fill so upper-forearm sleeve has no robotic joint ring
+        ctx.arc(0, -1, 8.6, 0, math.tau)
+        ctx.set_source_rgba(*hex_rgba(arm_sleeve))
+        ctx.fill()
+        if abs(fore_deg) > 22:
+            ctx.set_source_rgba(0, 0, 0, 0.20)
+            ctx.set_line_width(1.5)
+            ctx.move_to(2.5, -2)
+            ctx.line_to(7.5, 1)
+            ctx.stroke()
+
+        # Wrist cuff band + exposed wrist skin
+        if cuff_color:
+            ctx.rectangle(-7.2, 57.5, 14.4, 5.5)
+            ctx.set_source_rgba(*hex_rgba(_shade_hex(cuff_color, 0.86) if is_back else cuff_color, 0.92))
+            ctx.fill_preserve()
+            _stroke_if_ink(ctx, ink_lw > 0, max(1.6, ink_lw * 0.65))
+        ctx.rectangle(-5.5, 63.0, 11.0, 4.5)
+        ctx.set_source_rgba(*hex_rgba(arm_skin))
+        ctx.fill()
+    else:
+        # Bare forearm with anatomical brachioradialis taper
+        ctx.move_to(-9.2, -1)
+        ctx.curve_to(-10.2, 18, -8.0, 44, -5.8, 66)
+        ctx.line_to(5.8, 66)
+        ctx.curve_to(8.0, 44, 10.2, 18, 9.2, -1)
+        ctx.curve_to(4.8, -6, -4.8, -6, -9.2, -1)
+        ctx.close_path()
+        ctx.set_source_rgba(*hex_rgba(arm_skin))
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_lw > 0, ink_lw)
+        ctx.arc(0, -1, 7.8, 0, math.tau)
+        ctx.set_source_rgba(*hex_rgba(arm_skin))
+        ctx.fill()
+
+    # 5-finger anatomical hand at wrist
+    ctx.translate(0, 66.5)
+    world_rad = math.radians(upper_deg + fore_deg)
+    _draw_puppet_hand(
+        ctx,
+        arm_skin,
+        ink_lw=ink_lw,
+        mode=hand_mode,
+        prop=prop,
+        world_arm_rad=world_rad,
+        t=t,
+    )
     ctx.restore()
+
+
+def _draw_footwear_34(ctx, x, y, angle_deg, skin, shoe_hex="#231D1A", bare=False, sandal=False, ink_lw=2.8, shade=1.0):
+    """Grounded 3/4 side-view shoe, sandal, or bare foot with heel at (-10, -8) and sole on y=0."""
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(math.radians(angle_deg))
+    lw = max(1.8, ink_lw * 0.82)
+    if bare:
+        scol = _shade_hex(skin, shade)
+        ctx.move_to(-9, -11)
+        ctx.line_to(-10, -2)
+        ctx.curve_to(-6, 0.5, 12, 0.5, 22, -1)
+        ctx.curve_to(25, -3.5, 22, -7.5, 14, -8.5)
+        ctx.curve_to(6, -9.5, 2, -11, -9, -11)
+        ctx.close_path()
+        ctx.set_source_rgba(*hex_rgba(scol))
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_lw > 0, lw)
+    elif sandal:
+        scol = _shade_hex(skin, shade)
+        ctx.move_to(-9, -11)
+        ctx.line_to(-10, -3)
+        ctx.line_to(21, -3)
+        ctx.curve_to(23, -6, 18, -9, 10, -9.5)
+        ctx.line_to(-9, -11)
+        ctx.close_path()
+        ctx.set_source_rgba(*hex_rgba(scol))
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_lw > 0, lw * 0.85)
+        # Sandal sole + strap
+        ctx.rectangle(-11, -3.5, 34, 3.5)
+        ctx.set_source_rgba(*hex_rgba(_shade_hex("#3A281E", shade)))
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_lw > 0, lw * 0.75)
+        ctx.set_source_rgba(*hex_rgba(_shade_hex("#4B3427", shade)))
+        ctx.set_line_width(3.0)
+        ctx.move_to(2, -9.5)
+        ctx.line_to(9, -3.2)
+        ctx.stroke()
+    else:
+        col = _shade_hex(shoe_hex, shade)
+        # Sculpted sneaker/boot upper
+        ctx.move_to(-11, -13)
+        ctx.line_to(-12, -3.5)
+        ctx.line_to(24, -3.5)
+        ctx.curve_to(26, -7.5, 21, -11, 12, -11.5)
+        ctx.curve_to(5, -12, 1, -14.5, -3, -14.5)
+        ctx.close_path()
+        ctx.set_source_rgba(*hex_rgba(col))
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_lw > 0, lw)
+        # Rubber sole
+        ctx.rectangle(-12.5, -3.8, 37, 3.8)
+        ctx.set_source_rgba(*hex_rgba(_shade_hex("#464A52", shade)))
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_lw > 0, lw * 0.72)
+    ctx.restore()
+
+
+def _draw_two_segment_leg(
+    ctx,
+    hx,
+    hy,
+    thigh_deg,
+    knee_deg,
+    trouser_hex,
+    skin,
+    build_w=1.0,
+    len_thigh=88.0,
+    len_shin=88.0,
+    foot_deg=0.0,
+    bare_foot=False,
+    sandal=False,
+    ink_lw=3.2,
+    is_back=False,
+):
+    """Articulated 2-segment leg (pelvis -> thigh -> knee hinge -> shin -> ankle -> grounded foot)."""
+    shade = 0.82 if is_back else 1.0
+    tcol = _shade_hex(trouser_hex, shade)
+    w_hip = 14.5 * min(1.16, build_w)
+    w_knee = 11.4 * min(1.14, build_w)
+    w_ank = 9.0 * min(1.10, build_w)
+
+    a1 = math.radians(thigh_deg)
+    a2 = math.radians(thigh_deg + knee_deg)
+    kx = hx + (-math.sin(a1)) * len_thigh
+    ky = hy + math.cos(a1) * len_thigh
+    ax = kx + (-math.sin(a2)) * len_shin
+    ay = ky + math.cos(a2) * len_shin
+
+    # Ankle skin/sock bridge before trouser cuff
+    ctx.save()
+    ctx.translate(ax, ay)
+    ctx.rotate(a2)
+    ctx.rectangle(-w_ank * 0.65, -4, w_ank * 1.3, 10)
+    ctx.set_source_rgba(*hex_rgba(_shade_hex(skin if (bare_foot or sandal) else "#2B2E35", shade)))
+    ctx.fill()
+    ctx.restore()
+
+    # Footwear anchored at (ax, ay + 9)
+    _draw_footwear_34(
+        ctx,
+        ax + (-math.sin(a2)) * 8.0,
+        ay + math.cos(a2) * 9.0,
+        foot_deg,
+        skin,
+        bare=bare_foot,
+        sandal=sandal,
+        ink_lw=ink_lw,
+        shade=shade,
+    )
+
+    # Thigh segment
+    ctx.save()
+    ctx.translate(hx, hy)
+    ctx.rotate(a1)
+    ctx.move_to(-w_hip, -2)
+    ctx.curve_to(-w_hip * 1.02, len_thigh * 0.45, -w_knee * 1.05, len_thigh * 0.82, -w_knee, len_thigh + 2)
+    ctx.arc(0, len_thigh, w_knee, math.pi, 0)
+    ctx.curve_to(w_knee * 1.05, len_thigh * 0.82, w_hip * 1.02, len_thigh * 0.45, w_hip, -2)
+    ctx.close_path()
+    ctx.set_source_rgba(*hex_rgba(tcol))
+    ctx.fill_preserve()
+    _stroke_if_ink(ctx, ink_lw > 0, ink_lw)
+
+    # Shin segment (pivoting from knee)
+    ctx.translate(0, len_thigh)
+    ctx.rotate(math.radians(knee_deg))
+    ctx.move_to(-w_knee * 0.96, -2)
+    ctx.curve_to(-w_knee, len_shin * 0.35, -w_ank * 1.06, len_shin * 0.78, -w_ank, len_shin)
+    ctx.line_to(w_ank, len_shin)
+    ctx.curve_to(w_ank * 1.06, len_shin * 0.78, w_knee, len_shin * 0.35, w_knee * 0.96, -2)
+    ctx.close_path()
+    ctx.set_source_rgba(*hex_rgba(tcol))
+    ctx.fill_preserve()
+    _stroke_if_ink(ctx, ink_lw > 0, ink_lw)
+
+    # Seamless knee cap fill patch so thigh-shin stroke never cuts across the kneecap
+    ctx.arc(0, 0, w_knee * 0.96, 0, math.tau)
+    ctx.set_source_rgba(*hex_rgba(tcol))
+    ctx.fill()
+    if knee_deg > 18:
+        ctx.set_source_rgba(0, 0, 0, 0.22)
+        ctx.set_line_width(1.6)
+        ctx.move_to(-w_knee * 0.65, 2)
+        ctx.line_to(0, -1)
+        ctx.stroke()
+    ctx.restore()
+
+
+def _resolve_pose_rig(pose, posture, prop, talk_wave, walk_phase, t):
+    """Return (back_u, back_f, front_u, front_f, back_hand, front_hand, auto_prop) for any pose."""
+    back_hand = "relaxed"
+    front_hand = "relaxed"
+    auto_prop = prop
+
+    if pose == "cooking":
+        back_u, back_f = -26, -34
+        front_u, front_f = -38 + math.sin(t * 4.5) * 8.0, -52 + math.cos(t * 4.5) * 10.0
+        front_hand = "grip"
+        if auto_prop == "none":
+            auto_prop = "ladle"
+    elif pose == "arms_folded":
+        back_u, back_f = 14, -84
+        front_u, front_f = 10, -88
+        back_hand, front_hand = "relaxed", "relaxed"
+    elif pose == "pointing":
+        back_u, back_f = 18, -14
+        front_u, front_f = -72, -14
+        front_hand = "point"
+    elif pose == "blessing":
+        back_u, back_f = 18, -14
+        front_u, front_f = -54, -44
+        front_hand = "open"
+    elif pose == "holding_phone":
+        back_u, back_f = 18, -14
+        front_u, front_f = -26, -82
+        front_hand = "grip"
+        if auto_prop == "none":
+            auto_prop = "phone"
+    elif pose == "holding_diya":
+        back_u, back_f = 18, -14
+        front_u, front_f = -34, -56
+        front_hand = "grip"
+        if auto_prop == "none":
+            auto_prop = "diya"
+    elif pose == "scared_hands":
+        back_u, back_f = 4, -110
+        front_u, front_f = 10, -122
+        back_hand, front_hand = "open", "open"
+    elif pose == "throat":
+        back_u, back_f = 18, -14
+        front_u, front_f = 10, -158
+        front_hand = "open"
+    elif pose == "talking":
+        if posture in ("sitting", "floor"):
+            back_u, back_f = -8, -36 - talk_wave * 0.4
+            front_u, front_f = -22 + talk_wave * 0.5, -56 - talk_wave * 0.9
+        else:
+            back_u, back_f = 16, -24 - talk_wave * 0.5
+            front_u, front_f = -18 + talk_wave * 0.6, -54 - talk_wave
+        back_hand, front_hand = "relaxed", "open"
+    elif pose == "reach":
+        if posture == "crouching":
+            back_u, back_f = 12, -26
+            front_u, front_f = -24, -18
+        else:
+            back_u, back_f = 18, -14
+            front_u, front_f = -74, -10
+        front_hand = "reach"
+    elif pose == "riding":
+        back_u, back_f = -44, -10
+        front_u, front_f = -46, -8
+        back_hand, front_hand = "grip", "grip"
+    elif pose == "hand_on_shoulder":
+        back_u, back_f = 18, -14
+        front_u, front_f = -68, -14
+        front_hand = "reach"
+    elif pose == "holding_chai":
+        back_u, back_f = (-4, -38) if posture == "sitting" else (18, -14)
+        front_u, front_f = -30, -72
+        front_hand = "grip"
+        if auto_prop == "none":
+            auto_prop = "chai"
+    elif pose == "holding_slip":
+        back_u, back_f = 18, -14
+        front_u, front_f = -48, -50
+        front_hand = "grip"
+        if auto_prop == "none":
+            auto_prop = "slip"
+    elif pose == "holding_bag":
+        back_u, back_f = 18, -14
+        front_u, front_f = 6, -8
+        front_hand = "grip"
+        if auto_prop == "none":
+            auto_prop = "bag"
+    elif pose == "holding_box":
+        back_u, back_f = -28, -44
+        front_u, front_f = -34, -56
+        back_hand, front_hand = "grip", "grip"
+        if auto_prop == "none":
+            auto_prop = "box"
+    elif pose == "ear":
+        back_u, back_f = 14, -18
+        front_u, front_f = -56, -144
+        front_hand = "open"
+    elif pose == "hands_up":
+        back_u, back_f = -152, 12
+        front_u, front_f = -144, -12
+        back_hand, front_hand = "open", "open"
+    elif pose == "covering_face":
+        back_u, back_f = -142, -32
+        front_u, front_f = -134, -40
+        back_hand, front_hand = "open", "open"
+    elif pose == "sip":
+        back_u, back_f = (-4, -38) if posture == "sitting" else (18, -14)
+        front_u, front_f = -60, -114
+        front_hand = "grip"
+        if auto_prop == "none":
+            auto_prop = "chai"
+    else:  # idle
+        if posture == "walking":
+            sway_a = math.sin(walk_phase) * 21.0
+            back_u, back_f = 16 - sway_a, -14 - max(0.0, sway_a * 0.45)
+            front_u, front_f = 12 + sway_a, -16 - max(0.0, -sway_a * 0.45)
+        elif posture == "sitting":
+            sway_a = math.sin(t * 1.4) * 1.8
+            back_u, back_f = -6 + sway_a, -38
+            front_u, front_f = -2 - sway_a, -40
+        elif posture == "stairs":
+            sway_a = math.sin(t * 1.6) * 1.8
+            back_u, back_f = -26 + sway_a, -22
+            front_u, front_f = -22 - sway_a, -24
+        elif posture == "floor":
+            sway_a = math.sin(t * 1.3) * 1.6
+            back_u, back_f = -8 + sway_a, -44
+            front_u, front_f = -4 - sway_a, -46
+        elif posture == "crouching":
+            back_u, back_f = 6, -32
+            front_u, front_f = -18, -24
+            front_hand = "reach"
+        else:
+            sway_a = math.sin(t * 1.4) * 2.5
+            back_u, back_f = 18 - sway_a, -12
+            front_u, front_f = 12 + sway_a, -15
+
+    if auto_prop != "none":
+        front_hand = "grip"
+    return back_u, back_f, front_u, front_f, back_hand, front_hand, auto_prop
 
 
 def draw_full_body_puppet_34(
     ctx, x, y, scale=1.0, t=0.0,
     facing="right",            # "right" | "left"
-    posture="standing",        # "standing" | "sitting" | "walking" | "leaning"
-    pose="idle",               # "idle" | "talking" | "cooking" | "arms_folded" | "pointing" | "blessing" | "holding_phone" | "holding_diya" | "scared_hands"
-    prop="none",               # "none" | "ladle" | "phone" | "diya" | "plate" | "lantern"
+    posture="standing",        # "standing" | "sitting" | "walking" | "leaning" | "floor" | "crouching"
+    pose="idle",               # "idle" | "talking" | "pointing" | "holding_phone" | "riding" | ...
+    prop="none",               # "none" | "ladle" | "phone" | "diya" | "plate" | "lantern" | "chai" | "slip" | "bag" | "box"
     skin="#B88262",
     hair="#171415",
-    hair_style="long_loose",   # "long_loose" | "bun" | "braid" | "bob_cut" | "hooded_saree" | "short_male" | "parted_male" | "curly_male" | "balding_elder" | "turban" | "cap_worker"
+    hair_style="long_loose",
     outfit="#7B2D36",
     outfit_accent="#D4A44C",
     lower_outfit="#2B2C38",
-    outfit_style="plain",      # "plain" | "collared_shirt" | "kurta_placket" | "jacket" | "saree" | "salwar_dupatta"
-    face_shape="oval",         # "oval" | "round" | "square" | "long" | "sharp"
-    body_build="average",      # "average" | "slim" | "broad" | "stout"
-    beard_style="none",        # "none" | "stubble" | "full_beard" | "goatee" | "elder_beard"
-    mustache_style="none",     # "none" | "thin" | "handlebar" | "thick"
-    glasses_style="none",      # "none" | "round" | "square" | "half_rim"
+    outfit_style="plain",
+    face_shape="oval",
+    body_build="average",
+    beard_style="none",
+    mustache_style="none",
+    glasses_style="none",
     bindi_color=None,
     tilak=False,
     glasses=False,
     mustache=False,
-    mouth_state="closed",      # "closed" | "half" | "open"
-    emotion="neutral",         # "neutral" | "scared" | "angry" | "sad" | "human_villain" | "sinister" | "possessed"
+    mouth_state="closed",
+    emotion="neutral",
     red_eyes=False,
     sweat=False,
     tears=False,
@@ -1724,18 +2347,18 @@ def draw_full_body_puppet_34(
     cast_shadow=True,
     shadow_offset_x=34,
     ink_outline=True,
-    back_view=False,          # draw the back of the head (character facing the wall / away from camera)
-    eyes_closed=False,        # sleeping / unconscious
-    tremble=0.0               # fear tremor amplitude (pixels / degrees)
+    back_view=False,
+    eyes_closed=False,
+    tremble=0.0,
+    prev_pose=None,
+    pose_blend=1.0,
 ):
     """
-    v10 Full-Body 3/4 Cutout Puppet (DEFAULT):
-    Supports full procedural Character DNA (5 face shapes, 4 body builds, 11 Indian hairstyles,
-    5 beard styles, 4 mustache styles, 4 glasses styles, 6 outfit styles, ink or lineless mode)
-    so every story and every subscriber gets 100% unique, monetization-safe full-body characters.
-    Anchor (x, y) is always ground/floor level (feet rest at y=0 even when sitting).
+    v11 Full-Body 3/4 Handcrafted Cutout Puppet:
+    Anatomically proportioned 2-segment legs & knees, 5-finger articulated hands with wrapped prop grips,
+    smooth pose blending, properly grounded sitting/floor/crouching postures, and clean facial features.
+    Anchor (x, y) is ground/floor level (feet rest at y=0).
     """
-    # Backward-compatible boolean mappings
     if glasses and glasses_style == "none":
         glasses_style = "round"
     if mustache and mustache_style == "none":
@@ -1745,210 +2368,258 @@ def draw_full_body_puppet_34(
     if outfit_style == "plain" and is_female:
         outfit_style = "saree"
 
-    # Body build scaling multipliers
-    build_w = {"slim": 0.86, "average": 1.0, "broad": 1.15, "stout": 1.24}.get(body_build, 1.0)
+    build_w = {"slim": 0.88, "average": 1.0, "broad": 1.13, "stout": 1.21}.get(body_build, 1.0)
     head_sx, head_sy = {
         "oval": (1.0, 1.0),
-        "round": (1.09, 0.96),
-        "square": (1.06, 0.99),
-        "long": (0.91, 1.10),
-        "sharp": (0.94, 1.04),
+        "round": (1.07, 0.97),
+        "square": (1.05, 0.99),
+        "long": (0.93, 1.07),
+        "sharp": (0.95, 1.03),
     }.get(face_shape, (1.0, 1.0))
 
     if cast_shadow:
+        sh_h = 250 if posture in ("floor", "stairs") else (335 if posture in ("sitting", "crouching") else 435)
         draw_wall_shadow(
             ctx, x, y,
-            height=(345 if posture == "sitting" else 440) * scale,
-            width=115 * build_w * scale,
+            height=sh_h * scale,
+            width=112 * build_w * scale,
             offset_x=shadow_offset_x * scale,
-            alpha=0.26
+            alpha=0.24,
         )
 
-    breath = math.sin(t * 2.2) * 2.5
+    breath = math.sin(t * 2.2) * 2.0
     blinking = eyes_closed or is_blinking(t, offset=blink_offset)
-    ink_lw = 3.2 if ink_outline else 0.0
+    ink_lw = 3.0 if ink_outline else 0.0
+    talk_wave = math.sin(t * 5.2) * 9.0 if mouth_state != "closed" else 0.0
 
-    talk_wave = math.sin(t * 5.2) * 10.0 if mouth_state != "closed" else 0.0
-    if pose == "cooking":
-        back_u, back_f = -26, -34
-        front_u, front_f = -38 + math.sin(t * 4.5) * 8.0, -52 + math.cos(t * 4.5) * 10.0
-        if prop == "none":
-            prop = "ladle"
-    elif pose == "arms_folded":
-        back_u, back_f = -12, 72
-        front_u, front_f = 12, -88
-    elif pose == "pointing":
-        back_u, back_f = 22, -12
-        front_u, front_f = -74, -12
-    elif pose == "blessing":
-        back_u, back_f = 22, -12
-        front_u, front_f = -56, -42
-    elif pose == "holding_phone":
-        back_u, back_f = 24, -10
-        front_u, front_f = -24, -84
-        if prop == "none":
-            prop = "phone"
-    elif pose == "holding_diya":
-        back_u, back_f = 22, -12
-        front_u, front_f = -34, -56
-        if prop == "none":
-            prop = "diya"
-    elif pose == "scared_hands":
-        back_u, back_f = 8, -112
-        front_u, front_f = 14, -124
-    elif pose == "throat":          # one hand at the throat, the other hanging
-        back_u, back_f = 22, -12
-        front_u, front_f = 12, -168
-    elif pose == "talking":
-        back_u, back_f = 20, -24 - talk_wave * 0.5
-        front_u, front_f = -18 + talk_wave * 0.6, -54 - talk_wave
-    elif pose == "reach":            # arm stretched straight ahead
-        back_u, back_f = 22, -12
-        front_u, front_f = -76, -8
-    elif pose == "hand_on_shoulder":  # heavy hand on someone standing in front
-        back_u, back_f = 22, -12
-        front_u, front_f = -68, -14
-    elif pose == "holding_chai":
-        back_u, back_f = 22, -12
-        front_u, front_f = -30, -72
-        if prop == "none":
-            prop = "chai"
-    elif pose == "holding_slip":
-        back_u, back_f = 22, -12
-        front_u, front_f = -50, -50
-        if prop == "none":
-            prop = "slip"
-    elif pose == "holding_bag":
-        back_u, back_f = 22, -12
-        front_u, front_f = 6, -6
-        if prop == "none":
-            prop = "bag"
-    elif pose == "holding_box":
-        back_u, back_f = -28, -44
-        front_u, front_f = -34, -56
-        if prop == "none":
-            prop = "box"
-    elif pose == "ear":              # hand cupped to the ear
-        back_u, back_f = 14, -18
-        front_u, front_f = -60, -150
-    elif pose == "hands_up":         # both hands raised in fear
-        back_u, back_f = -160, 10
-        front_u, front_f = -150, -10
-    elif pose == "covering_face":
-        back_u, back_f = -150, -30
-        front_u, front_f = -140, -40
-    elif pose == "sip":              # glass raised to the mouth
-        back_u, back_f = 22, -12
-        front_u, front_f = -62, -118
-        if prop == "none":
-            prop = "chai"
-    else:  # idle
-        sway_a = math.sin(walk_phase) * 20.0 if posture == "walking" else math.sin(t * 1.4) * 3.0
-        back_u, back_f = 22 - sway_a, -10
-        front_u, front_f = 14 + sway_a, -14
+    back_u, back_f, front_u, front_f, back_hand, front_hand, prop = _resolve_pose_rig(
+        pose, posture, prop, talk_wave, walk_phase, t
+    )
+    if prev_pose and prev_pose != pose and 0.0 <= pose_blend < 1.0:
+        p_bu, p_bf, p_fu, p_ff, _, _, _ = _resolve_pose_rig(
+            prev_pose, posture, prop, talk_wave, walk_phase, t
+        )
+        b = ease_in_out(pose_blend)
+        back_u = lerp(p_bu, back_u, b)
+        back_f = lerp(p_bf, back_f, b)
+        front_u = lerp(p_fu, front_u, b)
+        front_f = lerp(p_ff, front_f, b)
 
     if tremble:
         jit = math.sin(t * 47.0) * tremble
         back_u += jit
         front_u -= jit
-        back_f += jit * 1.6
-        front_f -= jit * 1.6
+        back_f += jit * 1.4
+        front_f -= jit * 1.4
+
+    long_sleeve = outfit_style in ("jacket", "collared_shirt", "kurta_placket", "salwar_dupatta")
+    cuff_col = outfit_accent if outfit_style == "jacket" else None
+    bare_feet = is_female and outfit_style == "salwar_dupatta"
+    sandal_feet = is_female and outfit_style == "saree"
 
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(-scale if facing == "left" else scale, scale)
 
-    hip_y = -46 if posture == "floor" else (-150 if posture == "sitting" else -195)
-    torso_tilt = 0.08 if posture == "leaning" else 0.0
-    if tremble:
-        ctx.translate(math.sin(t * 53.0) * tremble * 1.2, 0)
-
-    # 1. Legs / Lower garment (grounded cleanly at y=0 for BOTH standing & sitting!)
-    if posture == "sitting":
-        ctx.move_to(-26 * build_w, hip_y)
-        ctx.line_to(56, hip_y + 10)
-        ctx.line_to(62, -10)
-        ctx.line_to(26, -10)
-        ctx.line_to(20, hip_y + 42)
-        ctx.line_to(-28 * build_w, hip_y + 34)
-        ctx.close_path()
-        ctx.set_source_rgba(*hex_rgba(lower_outfit))
-        ctx.fill_preserve()
-        _stroke_if_ink(ctx, ink_outline, ink_lw)
-        ctx.arc(52, -4, 15, math.pi, 0)
-        ctx.set_source_rgba(*hex_rgba("#241C19" if not is_female else skin))
-        ctx.fill_preserve()
-        _stroke_if_ink(ctx, ink_outline, 2.8)
-    elif posture == "floor":
-        # Cross-legged floor sitting (knees out, feet tucked in), grounded at y=0
-        ctx.move_to(-34 * build_w, hip_y - 4)
-        ctx.line_to(44 * build_w, hip_y - 4)
-        ctx.curve_to(92, hip_y + 2, 100, -12, 66, -8)
-        ctx.line_to(-50 * build_w, -8)
-        ctx.curve_to(-70, -26, -58, hip_y, -34 * build_w, hip_y - 4)
-        ctx.close_path()
-        ctx.set_source_rgba(*hex_rgba(lower_outfit))
-        ctx.fill_preserve()
-        _stroke_if_ink(ctx, ink_outline, ink_lw)
-        for fx in (-30, 58):
-            ctx.arc(fx, -10, 12, math.pi, 0)
-            ctx.set_source_rgba(*hex_rgba(skin))
-            ctx.fill_preserve()
-            _stroke_if_ink(ctx, ink_outline, 2.5)
+    if posture == "floor":
+        hip_y = -48.0
+    elif posture == "stairs":
+        hip_y = -62.0
+    elif posture == "crouching":
+        hip_y = -126.0
+    elif posture == "sitting":
+        hip_y = -142.0
     else:
-        leg_swing = math.sin(walk_phase) * 18.0 if posture == "walking" else 0.0
-        if is_female and outfit_style in ("saree", "salwar_dupatta"):
-            ctx.move_to(-32 * build_w, hip_y)
-            ctx.line_to(30 * build_w, hip_y)
-            ctx.curve_to(38 * build_w, hip_y * 0.45, 42 * build_w + leg_swing * 0.3, -45, 44 * build_w + leg_swing * 0.4, -12)
-            ctx.line_to(-40 * build_w - leg_swing * 0.4, -12)
-            ctx.curve_to(-38 * build_w, -45, -36 * build_w, hip_y * 0.45, -32 * build_w, hip_y)
+        hip_y = -194.0
+
+    torso_tilt = (
+        0.22 if posture == "crouching"
+        else (0.16 if posture == "stairs" else (0.09 if posture == "leaning" else (0.10 if pose == "riding" else 0.0)))
+    )
+    if tremble:
+        ctx.translate(math.sin(t * 53.0) * tremble * 1.0, 0)
+
+    # 1. Articulated Legs & Lower Garments
+    if posture == "stairs":
+        # Seated on an upper step (~40px above foot step) with bent knees & feet planted on step below
+        _draw_two_segment_leg(
+            ctx, -8, hip_y + 18, -116, 118, lower_outfit, skin, build_w=build_w,
+            len_thigh=64, len_shin=64, foot_deg=0, bare_foot=bare_feet, sandal=sandal_feet,
+            ink_lw=ink_lw, is_back=True,
+        )
+        _draw_two_segment_leg(
+            ctx, 4, hip_y + 20, -114, 114, lower_outfit, skin, build_w=build_w,
+            len_thigh=66, len_shin=64, foot_deg=0, bare_foot=bare_feet, sandal=sandal_feet,
+            ink_lw=ink_lw, is_back=False,
+        )
+    elif posture == "sitting":
+        if pose == "riding":
+            # Motorcycle rider stance: thigh forward, shin angled back onto footpeg
+            _draw_two_segment_leg(
+                ctx, -6, hip_y + 18, -56, 76, lower_outfit, skin, build_w=build_w,
+                len_thigh=74, len_shin=74, foot_deg=10, ink_lw=ink_lw, is_back=True,
+            )
+            _draw_two_segment_leg(
+                ctx, 4, hip_y + 20, -58, 74, lower_outfit, skin, build_w=build_w,
+                len_thigh=74, len_shin=74, foot_deg=8, ink_lw=ink_lw, is_back=False,
+            )
+        else:
+            # Seated on chair/stool/bed/charpai/bench/stairs: 2 distinct bent legs, feet grounded at y=0
+            _draw_two_segment_leg(
+                ctx, -8, hip_y + 18, -76, 74, lower_outfit, skin, build_w=build_w,
+                len_thigh=64, len_shin=102, foot_deg=0, bare_foot=bare_feet, sandal=sandal_feet,
+                ink_lw=ink_lw, is_back=True,
+            )
+            _draw_two_segment_leg(
+                ctx, 4, hip_y + 20, -78, 78, lower_outfit, skin, build_w=build_w,
+                len_thigh=66, len_shin=102, foot_deg=0, bare_foot=bare_feet, sandal=sandal_feet,
+                ink_lw=ink_lw, is_back=False,
+            )
+            if is_female and outfit_style == "saree":
+                # Draped saree pleats over seated knees
+                ctx.move_to(-26 * build_w, hip_y + 4)
+                ctx.line_to(62, hip_y + 8)
+                ctx.line_to(68, -14)
+                ctx.line_to(22, -14)
+                ctx.curve_to(16, hip_y + 44, -12, hip_y + 34, -26 * build_w, hip_y + 28)
+                ctx.close_path()
+                ctx.set_source_rgba(*hex_rgba(lower_outfit))
+                ctx.fill_preserve()
+                _stroke_if_ink(ctx, ink_outline, ink_lw)
+    elif posture == "crouching":
+        # Deep knee crouch reaching toward floor, both shoes flat on y=0
+        _draw_two_segment_leg(
+            ctx, -6, hip_y + 16, -34, 70, lower_outfit, skin, build_w=build_w,
+            len_thigh=64, len_shin=68, foot_deg=8, bare_foot=bare_feet, sandal=sandal_feet,
+            ink_lw=ink_lw, is_back=True,
+        )
+        _draw_two_segment_leg(
+            ctx, 6, hip_y + 18, -62, 72, lower_outfit, skin, build_w=build_w,
+            len_thigh=68, len_shin=76, foot_deg=0, bare_foot=bare_feet, sandal=sandal_feet,
+            ink_lw=ink_lw, is_back=False,
+        )
+    elif posture == "floor":
+        # Graceful side-3/4 seated-on-floor posture (folded knees, tucked ankles & clean side-profile foot)
+        back_lcol = _shade_hex(lower_outfit, 0.84)
+        # Back folded knee & shin tucked behind
+        ctx.move_to(-18 * build_w, hip_y + 6)
+        ctx.curve_to(-52, hip_y + 12, -56, -8, -24, -4)
+        ctx.line_to(24, -4)
+        ctx.curve_to(12, hip_y + 18, -4, hip_y + 14, -18 * build_w, hip_y + 6)
+        ctx.close_path()
+        ctx.set_source_rgba(*hex_rgba(back_lcol))
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_outline, ink_lw)
+
+        # Tucked side-profile foot emerging naturally at front ankle
+        _draw_footwear_34(
+            ctx, 20, -1, -4, skin, bare=True if is_female else bare_feet,
+            sandal=False, ink_lw=ink_lw, shade=0.96,
+        )
+
+        # Front folded thigh & knee resting comfortably on floor
+        ctx.move_to(-26 * build_w, hip_y + 2)
+        ctx.curve_to(12, hip_y - 2, 54, hip_y + 10, 62, -16)
+        ctx.curve_to(64, -5, 42, -3, 12, -4)
+        ctx.curve_to(-16, -4, -34 * build_w, -10, -26 * build_w, hip_y + 2)
+        ctx.close_path()
+        ctx.set_source_rgba(*hex_rgba(lower_outfit))
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_outline, ink_lw)
+
+        # Subtle knee fold crease
+        ctx.set_source_rgba(0, 0, 0, 0.16)
+        ctx.set_line_width(2.0)
+        ctx.move_to(8, hip_y + 18)
+        ctx.curve_to(28, hip_y + 20, 42, -18, 22, -12)
+        ctx.stroke()
+    else:
+        # Standing / Walking / Leaning
+        if posture == "walking":
+            s_w = math.sin(walk_phase)
+            c_w = math.cos(walk_phase)
+            b_thigh = s_w * 22.0
+            b_knee = max(3.0, -c_w * 24.0 + 9.0)
+            f_thigh = -s_w * 22.0
+            f_knee = max(3.0, c_w * 24.0 + 9.0)
+            b_foot = max(-10.0, min(16.0, (b_thigh + b_knee) * 0.25))
+            f_foot = max(-10.0, min(16.0, (f_thigh + f_knee) * 0.25))
+        else:
+            b_thigh, b_knee, b_foot = 3.0, 3.0, 0.0
+            f_thigh, f_knee, f_foot = -3.0, 3.0, 0.0
+
+        if is_female and outfit_style == "saree":
+            # Grounded feet beneath saree hem
+            _draw_footwear_34(ctx, -10 - b_thigh * 0.6, 0, b_foot, skin, sandal=True, ink_lw=ink_lw, shade=0.86)
+            _draw_footwear_34(ctx, 14 - f_thigh * 0.6, 0, f_foot, skin, sandal=True, ink_lw=ink_lw, shade=1.0)
+            # Flowing pleated saree drape
+            sw = -f_thigh * 0.45
+            ctx.move_to(-30 * build_w, hip_y + 4)
+            ctx.line_to(28 * build_w, hip_y + 4)
+            ctx.curve_to(34 * build_w, hip_y * 0.52, 36 * build_w + sw, -54, 38 * build_w + sw, -13)
+            ctx.line_to(-34 * build_w - sw * 0.7, -13)
+            ctx.curve_to(-33 * build_w, -54, -32 * build_w, hip_y * 0.52, -30 * build_w, hip_y + 4)
             ctx.close_path()
             ctx.set_source_rgba(*hex_rgba(lower_outfit))
             ctx.fill_preserve()
             _stroke_if_ink(ctx, ink_outline, ink_lw)
             if outfit_accent:
                 ctx.set_source_rgba(*hex_rgba(outfit_accent))
-                ctx.rectangle(-38 * build_w, -28, 78 * build_w, 12)
+                ctx.rectangle(-34 * build_w, -25, 70 * build_w, 10)
                 ctx.fill()
-            for fx in (-12, 16):
-                ctx.arc(fx, -6, 11, math.pi, 0)
-                ctx.set_source_rgba(*hex_rgba(skin))
-                ctx.fill_preserve()
-                _stroke_if_ink(ctx, ink_outline, 2.5)
+            # Vertical pleat lines
+            ctx.set_source_rgba(0, 0, 0, 0.18)
+            ctx.set_line_width(1.8)
+            for px_p in (-4, 4, 12):
+                ctx.move_to(px_p, hip_y + 16)
+                ctx.line_to(px_p + sw * 0.5, -14)
+                ctx.stroke()
         else:
-            for side, ang in [(-1, leg_swing), (1, -leg_swing)]:
-                ctx.save()
-                ctx.translate(side * 12 * build_w, hip_y + 10)
-                ctx.rotate(math.radians(ang))
-                lw_leg = 13 * min(1.15, build_w)
-                ctx.move_to(-lw_leg, 0)
-                ctx.line_to(lw_leg, 0)
-                ctx.line_to(lw_leg * 0.85, 174)
-                ctx.line_to(-lw_leg * 0.85, 174)
+            # 2-segment articulated trousers / salwar legs
+            _draw_two_segment_leg(
+                ctx, -8 * build_w, hip_y + 14, b_thigh, b_knee, lower_outfit, skin,
+                build_w=build_w, len_thigh=86, len_shin=86, foot_deg=b_foot,
+                bare_foot=bare_feet, sandal=sandal_feet, ink_lw=ink_lw, is_back=True,
+            )
+            _draw_two_segment_leg(
+                ctx, 7 * build_w, hip_y + 14, f_thigh, f_knee, lower_outfit, skin,
+                build_w=build_w, len_thigh=86, len_shin=86, foot_deg=f_foot,
+                bare_foot=bare_feet, sandal=sandal_feet, ink_lw=ink_lw, is_back=False,
+            )
+            # Flowing knee-length kurta kameez tunic skirt for salwar_dupatta
+            if is_female and outfit_style == "salwar_dupatta":
+                sw = -f_thigh * 0.35
+                ctx.move_to(-29 * build_w, hip_y + 2)
+                ctx.line_to(29 * build_w, hip_y + 2)
+                ctx.line_to(34 * build_w + sw, -76)
+                ctx.line_to(-32 * build_w - sw * 0.5, -76)
                 ctx.close_path()
-                ctx.set_source_rgba(*hex_rgba(lower_outfit))
+                ctx.set_source_rgba(*hex_rgba(outfit))
                 ctx.fill_preserve()
                 _stroke_if_ink(ctx, ink_outline, ink_lw)
-                ctx.arc(6, 178, 14, math.pi, 0)
-                ctx.set_source_rgba(*hex_rgba("#241C19"))
-                ctx.fill_preserve()
-                _stroke_if_ink(ctx, ink_outline, 2.8)
-                ctx.restore()
+                if outfit_accent:
+                    ctx.set_source_rgba(*hex_rgba(outfit_accent, 0.85))
+                    ctx.rectangle(-32 * build_w - sw * 0.5, -83, 66 * build_w + sw * 1.5, 6)
+                    ctx.fill()
 
-    # 2. Upper body pivot
+    # 2. Upper Body Pivot
     ctx.save()
     ctx.translate(0, hip_y + breath)
     ctx.rotate(torso_tilt)
 
-    # Back arm (behind torso)
-    _draw_two_segment_arm(ctx, 18 * build_w, -118, back_u, back_f, skin, outfit, ink_lw=ink_lw, prop="none", t=t)
+    # Back arm (drawn behind torso)
+    _draw_two_segment_arm(
+        ctx, 17 * build_w, -118, back_u, back_f, skin, outfit,
+        ink_lw=ink_lw, prop="none", t=t, long_sleeve=long_sleeve,
+        cuff_color=cuff_col, hand_mode=back_hand, is_back=True,
+    )
 
     # Back hair drape (long_loose or braid)
     if hair_style == "long_loose":
+        sway_h = math.sin(t * 1.6) * 3.0
         ctx.move_to(-12, -218)
-        ctx.curve_to(-56, -185, -62, -95, -42, -25)
-        ctx.curve_to(-22, -45, -14, -120, 4, -185)
+        ctx.curve_to(-54, -184, -60 + sway_h, -96, -40 + sway_h, -24)
+        ctx.curve_to(-20 + sway_h * 0.5, -44, -14, -120, 4, -184)
         ctx.close_path()
         ctx.set_source_rgba(*hex_rgba(hair))
         ctx.fill_preserve()
@@ -1966,71 +2637,95 @@ def draw_full_body_puppet_34(
             ctx.arc(-36, -54, 6, 0, math.tau)
             ctx.fill()
 
-    # Torso (organic curved 3/4 shoulders & waist scaled by body_build)
-    tw = 32 * build_w
+    # Tapered anatomical neck drawn BEFORE torso collar so collars wrap naturally around neck base
+    ctx.move_to(-9, -172)
+    ctx.line_to(12, -172)
+    ctx.line_to(14, -128)
+    ctx.line_to(-11, -128)
+    ctx.close_path()
+    ctx.set_source_rgba(*hex_rgba(skin))
+    ctx.fill_preserve()
+    _stroke_if_ink(ctx, ink_outline, 2.5)
+    # Soft sub-mental chin shadow on neck
+    ctx.set_source_rgba(0, 0, 0, 0.20)
+    ctx.move_to(-9, -170)
+    ctx.curve_to(0, -156, 8, -156, 12, -170)
+    ctx.close_path()
+    ctx.fill()
+
+    # Torso (sculpted 3/4 chest, shoulders & waist)
+    tw = 31 * build_w
     ctx.move_to(-tw, -128)
-    ctx.curve_to(-tw * 0.82, -142, tw * 0.52, -142, tw * 0.94, -126)
-    ctx.curve_to(tw * 1.08, -92, tw * 0.94, -40, tw, 8)
-    ctx.line_to(-tw, 8)
-    ctx.curve_to(-tw * 0.94, -40, -tw * 1.12, -92, -tw, -128)
+    ctx.curve_to(-tw * 0.78, -141, tw * 0.52, -141, tw * 0.94, -126)
+    ctx.curve_to(tw * 1.06, -92, tw * 0.92, -40, tw * 0.96, 10)
+    ctx.line_to(-tw * 0.96, 10)
+    ctx.curve_to(-tw * 0.92, -40, -tw * 1.08, -92, -tw, -128)
     ctx.close_path()
     ctx.set_source_rgba(*hex_rgba(outfit))
     ctx.fill_preserve()
     _stroke_if_ink(ctx, ink_outline, ink_lw)
 
-    # Subtle side torso shading for 2.5D cutout depth
-    ctx.set_source_rgba(0, 0, 0, 0.14)
+    # Subtle 2.5D side torso shading
+    ctx.set_source_rgba(0, 0, 0, 0.13)
     ctx.move_to(-tw, -126)
-    ctx.curve_to(-tw * 0.5, -126, -tw * 0.38, -55, -tw * 0.5, 6)
-    ctx.line_to(-tw, 6)
+    ctx.curve_to(-tw * 0.48, -126, -tw * 0.36, -55, -tw * 0.48, 8)
+    ctx.line_to(-tw * 0.95, 8)
     ctx.close_path()
     ctx.fill()
 
-    # Outfit details (collared_shirt, kurta_placket, jacket, saree/dupatta)
+    # Outfit collars, plackets, jackets, and saree/dupatta drapes
     if outfit_style == "collared_shirt":
-        ctx.set_source_rgba(*hex_rgba(outfit_accent or "#E8E8E8", 0.92))
-        ctx.move_to(-14, -138)
-        ctx.line_to(4, -112)
-        ctx.line_to(20, -136)
+        ctx.set_source_rgba(*hex_rgba(outfit_accent or "#E8E8E8", 0.94))
+        ctx.move_to(-14, -139)
+        ctx.line_to(3, -116)
+        ctx.line_to(19, -138)
+        ctx.line_to(12, -141)
+        ctx.line_to(3, -127)
+        ctx.line_to(-9, -141)
         ctx.close_path()
-        ctx.fill()
+        ctx.fill_preserve()
+        _stroke_if_ink(ctx, ink_outline, 1.8)
         ctx.set_source_rgba(0, 0, 0, 0.28)
-        ctx.set_line_width(2.4)
-        ctx.move_to(6, -112)
-        ctx.line_to(8, 4)
+        ctx.set_line_width(2.2)
+        ctx.move_to(4, -116)
+        ctx.line_to(6, 6)
         ctx.stroke()
     elif outfit_style == "kurta_placket":
         ctx.set_source_rgba(*hex_rgba(outfit_accent or "#D4A44C", 0.88))
-        ctx.rectangle(0, -134, 14, 58)
+        ctx.rectangle(-1, -136, 12, 58)
         ctx.fill()
     elif outfit_style == "jacket":
-        ctx.set_source_rgba(*hex_rgba(outfit_accent or "#1C212B", 0.92))
-        ctx.move_to(-6, -134)
-        ctx.line_to(16, -134)
-        ctx.line_to(14, 6)
-        ctx.line_to(-4, 6)
+        # Inner shirt V + jacket collar & accent zipper panel
+        ctx.set_source_rgba(*hex_rgba("#2A3038"))
+        ctx.move_to(-8, -138)
+        ctx.line_to(4, -116)
+        ctx.line_to(14, -138)
         ctx.close_path()
         ctx.fill()
-    elif outfit_accent and is_female:
-        ctx.move_to(-tw * 0.88, -130)
-        ctx.line_to(-6, -134)
-        ctx.line_to(tw, -22)
-        ctx.line_to(tw * 0.44, -10)
+        ctx.set_source_rgba(*hex_rgba(outfit_accent or "#1C212B", 0.92))
+        ctx.move_to(-4, -134)
+        ctx.line_to(15, -134)
+        ctx.line_to(13, 8)
+        ctx.line_to(-3, 8)
         ctx.close_path()
-        ctx.set_source_rgba(*hex_rgba(outfit_accent, 0.9))
+        ctx.fill()
+        # Zipper seam
+        ctx.set_source_rgba(0, 0, 0, 0.35)
+        ctx.set_line_width(1.8)
+        ctx.move_to(5.5, -134)
+        ctx.line_to(5.5, 8)
+        ctx.stroke()
+    elif outfit_accent and is_female:
+        ctx.move_to(-tw * 0.86, -132)
+        ctx.line_to(-4, -136)
+        ctx.line_to(tw * 0.95, -20)
+        ctx.line_to(tw * 0.42, -8)
+        ctx.close_path()
+        ctx.set_source_rgba(*hex_rgba(outfit_accent, 0.88))
         ctx.fill_preserve()
-        _stroke_if_ink(ctx, ink_outline, 2.4)
+        _stroke_if_ink(ctx, ink_outline, 2.0)
 
-    # Slender realistic neck + chin shadow
-    ctx.rectangle(-10, -172, 22, 42)
-    ctx.set_source_rgba(*hex_rgba(skin))
-    ctx.fill_preserve()
-    _stroke_if_ink(ctx, ink_outline, 2.6)
-    ctx.set_source_rgba(0, 0, 0, 0.22)
-    ctx.rectangle(-10, -172, 22, 12)
-    ctx.fill()
-
-    # 3. 3/4 Side-Angled Head (scaled by face_shape)
+    # 3. 3/4 Side-Angled Head
     ctx.save()
     ctx.translate(4, -206)
     ctx.scale(head_sx, head_sy)
@@ -2044,27 +2739,38 @@ def draw_full_body_puppet_34(
         ctx.fill_preserve()
         _stroke_if_ink(ctx, ink_outline, ink_lw)
 
-    # Head silhouette with face_shape jawline nuances
-    jaw_y = 46 if face_shape != "square" else 42
-    chin_x = 8 if face_shape == "sharp" else 4
-    ctx.move_to(-4, -50)
-    ctx.curve_to(32, -50, 44, -20, 42, 4)
-    ctx.curve_to(40, 28, 26, jaw_y, chin_x, jaw_y)
-    ctx.curve_to(-22, jaw_y, -38, 24, -40, -6)
-    ctx.curve_to(-42, -34, -28, -50, -4, -50)
-    ctx.close_path()
+    # Anatomical ear drawn at back-temple BEFORE head silhouette so inner attachment is seamless
+    ctx.save()
+    ctx.arc(-37, 2, 9.5, math.pi * 0.42, math.pi * 1.62)
+    ctx.set_source_rgba(*hex_rgba(_shade_hex(skin, 0.94)))
+    ctx.fill_preserve()
+    _stroke_if_ink(ctx, ink_outline, 2.4)
+    ctx.restore()
+
+    # Sculpted 3/4 head silhouette
+    jaw_y = 45 if face_shape != "square" else 42
+    chin_x = 9 if face_shape == "sharp" else 5
+
+    def _head_path():
+        ctx.move_to(-4, -50)
+        ctx.curve_to(31, -50, 43, -21, 41, 4)
+        ctx.curve_to(39, 27, 26, jaw_y, chin_x, jaw_y)
+        ctx.curve_to(-20, jaw_y, -37, 24, -39, -5)
+        ctx.curve_to(-41, -33, -27, -50, -4, -50)
+        ctx.close_path()
+
+    _head_path()
     ctx.set_source_rgba(*hex_rgba(skin))
     ctx.fill_preserve()
     _stroke_if_ink(ctx, ink_outline, ink_lw)
 
-    # Ear
-    ctx.arc(-34, 2, 10, 0, math.tau)
-    ctx.set_source_rgba(*hex_rgba(skin))
-    ctx.fill_preserve()
-    _stroke_if_ink(ctx, ink_outline, 2.6)
+    # Inner ear concha detail
+    ctx.set_source_rgba(0, 0, 0, 0.22)
+    ctx.set_line_width(1.6)
+    ctx.arc(-36, 2, 4.5, math.pi * 0.6, math.pi * 1.45)
+    ctx.stroke()
 
     if back_view:
-        # Back of the head: hair (or saree pallu) covers the face completely
         ctx.move_to(-42, 8)
         ctx.curve_to(-50, -48, -18, -64, 14, -56)
         ctx.curve_to(42, -48, 48, -10, 42, 12)
@@ -2089,26 +2795,69 @@ def draw_full_body_puppet_34(
                 ctx.fill_preserve()
                 _stroke_if_ink(ctx, ink_outline, 2.4)
     else:
-        # 11 Distinct Indian Hairstyles & Headwear
+        # Beards clipped cleanly to the lower jaw contour (never floating inside chin)
+        if beard_style != "none":
+            ctx.save()
+            if beard_style != "elder_beard":
+                _head_path()
+                ctx.clip()
+            if beard_style == "stubble":
+                ctx.set_source_rgba(*hex_rgba(hair, 0.22))
+                ctx.move_to(-28, 12)
+                ctx.curve_to(-6, 20, 22, 20, 42, 12)
+                ctx.line_to(42, jaw_y + 6)
+                ctx.line_to(-28, jaw_y + 6)
+                ctx.close_path()
+                ctx.fill()
+            elif beard_style == "full_beard":
+                ctx.set_source_rgba(*hex_rgba(hair, 0.94))
+                ctx.move_to(-28, 10)
+                ctx.curve_to(-8, 22, 20, 22, 42, 14)
+                ctx.line_to(42, jaw_y + 8)
+                ctx.line_to(-28, jaw_y + 8)
+                ctx.close_path()
+                ctx.fill()
+            elif beard_style == "goatee":
+                ctx.set_source_rgba(*hex_rgba(hair, 0.92))
+                ctx.move_to(5, 28)
+                ctx.curve_to(14, 24, 26, 24, 34, 28)
+                ctx.line_to(34, jaw_y + 6)
+                ctx.line_to(5, jaw_y + 6)
+                ctx.close_path()
+                ctx.fill()
+            elif beard_style == "elder_beard":
+                ctx.set_source_rgba(*hex_rgba(hair, 0.95))
+                ctx.move_to(-22, 10)
+                ctx.curve_to(-16, 56, 28, 60, 39, 18)
+                ctx.curve_to(24, 24, 2, 24, -22, 10)
+                ctx.close_path()
+                ctx.fill_preserve()
+                _stroke_if_ink(ctx, ink_outline, 2.0)
+            ctx.restore()
+
+        # Hairstyles & Headwear
         if hair_style == "bun":
-            ctx.arc(-44, -14, 18, 0, math.tau)
+            ctx.arc(-44, -14, 17, 0, math.tau)
             ctx.set_source_rgba(*hex_rgba(hair))
             ctx.fill_preserve()
             _stroke_if_ink(ctx, ink_outline, ink_lw)
         if hair_style == "turban":
-            ctx.move_to(-46, -12)
-            ctx.curve_to(-52, -58, -10, -74, 24, -62)
-            ctx.curve_to(48, -52, 48, -22, 36, -14)
-            ctx.curve_to(12, -26, -18, -24, -46, -12)
+            tcol = outfit_accent or "#8C3B2B"
+            ctx.move_to(-45, -10)
+            ctx.curve_to(-52, -56, -12, -74, 24, -62)
+            ctx.curve_to(48, -52, 48, -20, 36, -12)
+            ctx.curve_to(14, -26, -16, -24, -45, -10)
             ctx.close_path()
-            ctx.set_source_rgba(*hex_rgba(outfit_accent or "#B83B28"))
+            ctx.set_source_rgba(*hex_rgba(tcol))
             ctx.fill_preserve()
             _stroke_if_ink(ctx, ink_outline, ink_lw)
-            ctx.set_source_rgba(0, 0, 0, 0.22)
-            ctx.set_line_width(2.4)
-            ctx.move_to(-34, -36)
-            ctx.curve_to(-4, -52, 22, -46, 38, -28)
-            ctx.stroke()
+            # Layered Sikh dastar folds
+            ctx.set_source_rgba(0, 0, 0, 0.24)
+            ctx.set_line_width(2.2)
+            for fy in (-38, -27):
+                ctx.move_to(-34, fy + 4)
+                ctx.curve_to(-4, fy - 12, 20, fy - 8, 37, fy + 8)
+                ctx.stroke()
         elif hair_style == "cap_worker":
             ctx.move_to(-42, -16)
             ctx.curve_to(-42, -54, 18, -62, 38, -24)
@@ -2119,19 +2868,27 @@ def draw_full_body_puppet_34(
             ctx.fill_preserve()
             _stroke_if_ink(ctx, ink_outline, ink_lw)
         elif hair_style == "balding_elder":
-            ctx.move_to(-42, 4)
-            ctx.curve_to(-46, -24, -30, -34, -16, -22)
-            ctx.curve_to(-24, -10, -28, 2, -42, 4)
+            ctx.move_to(-41, 4)
+            ctx.curve_to(-46, -24, -30, -36, -14, -24)
+            ctx.curve_to(-22, -12, -28, 2, -41, 4)
             ctx.close_path()
             ctx.set_source_rgba(*hex_rgba(hair))
             ctx.fill_preserve()
             _stroke_if_ink(ctx, ink_outline, ink_lw)
         elif hair_style == "curly_male":
-            for cx_c, cy_c, cr in [(-32, -26, 15), (-18, -44, 17), (4, -48, 17), (24, -42, 15), (34, -26, 12)]:
+            ctx.move_to(-40, -4)
+            ctx.curve_to(-46, -46, -16, -60, 16, -54)
+            ctx.curve_to(38, -48, 44, -28, 36, -16)
+            ctx.curve_to(22, -30, 0, -32, -20, -22)
+            ctx.curve_to(-28, -16, -32, -6, -40, -4)
+            ctx.close_path()
+            ctx.set_source_rgba(*hex_rgba(hair))
+            ctx.fill_preserve()
+            _stroke_if_ink(ctx, ink_outline, ink_lw)
+            for cx_c, cy_c, cr in [(-28, -32, 11), (-12, -46, 12), (8, -48, 12), (25, -40, 10)]:
                 ctx.arc(cx_c, cy_c, cr, 0, math.tau)
                 ctx.set_source_rgba(*hex_rgba(hair))
-                ctx.fill_preserve()
-                _stroke_if_ink(ctx, ink_outline, 2.4)
+                ctx.fill()
         elif hair_style == "bob_cut":
             ctx.move_to(-44, 24)
             ctx.curve_to(-50, -44, -18, -62, 16, -54)
@@ -2142,229 +2899,261 @@ def draw_full_body_puppet_34(
             ctx.set_source_rgba(*hex_rgba(hair))
             ctx.fill_preserve()
             _stroke_if_ink(ctx, ink_outline, ink_lw)
-        elif hair_style != "hooded_saree":
-            ctx.move_to(-40, -6)
-            ctx.curve_to(-46, -46, -16, -60, 14, -54)
-            ctx.curve_to(38, -48, 44, -28, 38, -16)
-            ctx.curve_to(24, -30, 2, -34, -18, -24)
-            ctx.curve_to(-28, -18, -32, -8, -40, -6)
+        elif hair_style == "hooded_saree":
+            # Parted hair peeking beneath saree pallu hood + draped pallu border across crown
+            ctx.move_to(-36, -14)
+            ctx.curve_to(-32, -46, -4, -54, 22, -46)
+            ctx.curve_to(34, -40, 38, -28, 36, -20)
+            ctx.curve_to(22, -32, 2, -34, -18, -24)
+            ctx.close_path()
+            ctx.set_source_rgba(*hex_rgba(hair))
+            ctx.fill_preserve()
+            _stroke_if_ink(ctx, ink_outline, 2.2)
+            # Pallu hood rim & gold trim
+            ctx.move_to(-40, 6)
+            ctx.curve_to(-42, -44, -12, -58, 20, -50)
+            ctx.curve_to(34, -46, 40, -34, 38, -24)
+            ctx.curve_to(24, -40, -6, -44, -28, -22)
+            ctx.curve_to(-34, -12, -36, -2, -40, 6)
+            ctx.close_path()
+            ctx.set_source_rgba(*hex_rgba(outfit))
+            ctx.fill_preserve()
+            _stroke_if_ink(ctx, ink_outline, 2.2)
+        else:
+            ctx.move_to(-40, -4)
+            ctx.curve_to(-46, -46, -16, -59, 15, -53)
+            ctx.curve_to(38, -48, 44, -28, 37, -16)
+            ctx.curve_to(23, -30, 2, -33, -18, -23)
+            ctx.curve_to(-27, -17, -31, -6, -40, -4)
             ctx.close_path()
             ctx.set_source_rgba(*hex_rgba(hair))
             ctx.fill_preserve()
             _stroke_if_ink(ctx, ink_outline, ink_lw)
             if hair_style == "parted_male":
-                ctx.set_source_rgba(*hex_rgba(skin, 0.7))
-                ctx.set_line_width(2.6)
-                ctx.move_to(-6, -48)
-                ctx.line_to(10, -28)
+                ctx.set_source_rgba(*hex_rgba(skin, 0.65))
+                ctx.set_line_width(2.2)
+                ctx.move_to(-5, -46)
+                ctx.line_to(8, -29)
                 ctx.stroke()
             else:
-                ctx.set_source_rgba(1.0, 1.0, 1.0, 0.14)
-                ctx.set_line_width(3.0)
-                ctx.move_to(-18, -44)
-                ctx.curve_to(0, -50, 16, -46, 26, -34)
+                ctx.set_source_rgba(1.0, 1.0, 1.0, 0.12)
+                ctx.set_line_width(2.6)
+                ctx.move_to(-16, -43)
+                ctx.curve_to(0, -49, 16, -45, 26, -34)
                 ctx.stroke()
 
         if bindi_color:
             ctx.set_source_rgba(*hex_rgba(bindi_color))
-            ctx.arc(20, -22, 3.6, 0, math.tau)
+            ctx.arc(19, -20, 3.3, 0, math.tau)
             ctx.fill()
         if tilak:
             ctx.set_source_rgba(0.92, 0.92, 0.92, 0.92)
-            ctx.set_line_width(2.2)
-            for ty in (-26, -22, -18):
+            ctx.set_line_width(2.0)
+            for ty in (-25, -21, -17):
                 ctx.move_to(10, ty)
-                ctx.line_to(30, ty)
+                ctx.line_to(29, ty)
                 ctx.stroke()
 
-        # Eyes
-        for ex, erx in [(4, 9.5), (30, 7.2)]:
+        # Expressive Clipped Eyes & Curved Brows
+        for ex, erx in [(4, 8.8), (29, 6.8)]:
             ey = -6
+            ey_scale = 0.96 if emotion == "scared" else (0.64 if emotion == "human_villain" else 0.76)
             if blinking and not red_eyes:
                 ctx.set_source_rgba(0.10, 0.07, 0.06, 0.92)
-                ctx.set_line_width(2.8)
-                ctx.move_to(ex - erx, ey)
-                ctx.line_to(ex + erx, ey)
+                ctx.set_line_width(2.5)
+                ctx.move_to(ex - erx, ey + 1)
+                ctx.curve_to(ex - erx * 0.3, ey + 3.5, ex + erx * 0.3, ey + 3.5, ex + erx, ey + 1)
                 ctx.stroke()
             else:
+                # Sclera clipped so iris never bleeds outside eye contour
                 ctx.save()
                 ctx.translate(ex, ey)
-                ctx.scale(1.0, 0.78 if emotion != "scared" else 0.98)
+                ctx.scale(1.0, ey_scale)
                 ctx.arc(0, 0, erx, 0, math.tau)
-                ctx.set_source_rgba(0.08, 0.04, 0.05, 1.0) if (red_eyes or emotion == "possessed") else ctx.set_source_rgba(0.96, 0.95, 0.92, 1.0)
-                ctx.fill_preserve()
-                _stroke_if_ink(ctx, ink_outline, 2.0)
                 ctx.restore()
+                if red_eyes or emotion == "possessed":
+                    ctx.set_source_rgba(0.08, 0.04, 0.05, 1.0)
+                else:
+                    ctx.set_source_rgba(0.97, 0.96, 0.94, 1.0)
+                ctx.fill_preserve()
 
+                ctx.save()
+                ctx.clip()
                 if red_eyes or emotion == "possessed":
                     ctx.set_source_rgba(1.0, 0.16, 0.16, 0.95)
-                    ctx.arc(ex + 2, ey, 4.5, 0, math.tau)
+                    ctx.arc(ex + 2.0, ey, 4.2, 0, math.tau)
                     ctx.fill()
                 else:
-                    ctx.set_source_rgba(0.10, 0.07, 0.06, 1.0)
-                    ctx.arc(ex + 2.5, ey, 4.2 if emotion != "scared" else 3.0, 0, math.tau)
+                    pr = 3.0 if emotion == "scared" else 4.1
+                    ctx.set_source_rgba(0.14, 0.09, 0.07, 1.0)
+                    ctx.arc(ex + 2.2, ey, pr, 0, math.tau)
                     ctx.fill()
-                    ctx.set_source_rgba(1.0, 1.0, 1.0, 0.9)
-                    ctx.arc(ex + 1.2, ey - 1.5, 1.4, 0, math.tau)
+                    ctx.set_source_rgba(0.05, 0.03, 0.03, 1.0)
+                    ctx.arc(ex + 2.4, ey, pr * 0.56, 0, math.tau)
                     ctx.fill()
+                    ctx.set_source_rgba(1.0, 1.0, 1.0, 0.92)
+                    ctx.arc(ex + 1.1, ey - 1.4, 1.3, 0, math.tau)
+                    ctx.fill()
+                ctx.restore()
 
-            if emotion == "human_villain" and not blinking:
-                ctx.set_source_rgba(*hex_rgba(skin, 0.95))
-                ctx.rectangle(ex - erx - 1, ey - erx, erx * 2 + 2, erx * 0.55)
-                ctx.fill()
-                ctx.set_source_rgba(0.10, 0.07, 0.06, 0.9)
-                ctx.set_line_width(2.2)
-                ctx.move_to(ex - erx, ey - erx * 0.45)
-                ctx.line_to(ex + erx, ey - erx * 0.45)
-                ctx.stroke()
+                # Upper eyelid crease & lash line
+                ctx.save()
+                ctx.translate(ex, ey)
+                ctx.scale(1.0, ey_scale)
+                ctx.arc(0, 0, erx, 0, math.tau)
+                ctx.restore()
+                _stroke_if_ink(ctx, ink_outline, 1.9)
 
-            ctx.set_source_rgba(*hex_rgba(hair))
-            ctx.set_line_width(3.0)
+            # Curved Eyebrows
+            ctx.set_source_rgba(*hex_rgba(hair if hair_style != "balding_elder" else "#4A494E"))
+            ctx.set_line_width(2.8)
+            ctx.set_line_cap(cairo.LINE_CAP_ROUND)
             if emotion in ("angry", "sinister", "human_villain"):
-                ctx.move_to(ex - erx, ey - 14)
-                ctx.line_to(ex + erx, ey - 10)
+                ctx.move_to(ex - erx, ey - 13.5)
+                ctx.curve_to(ex, ey - 13.0, ex + erx * 0.5, ey - 11.0, ex + erx, ey - 9.5)
             elif emotion in ("scared", "sad"):
-                ctx.move_to(ex - erx, ey - 10)
-                ctx.line_to(ex + erx, ey - 15)
+                ctx.move_to(ex - erx, ey - 9.5)
+                ctx.curve_to(ex - erx * 0.2, ey - 14.5, ex + erx * 0.4, ey - 15.5, ex + erx, ey - 14.0)
             else:
-                ctx.move_to(ex - erx, ey - 13)
-                ctx.line_to(ex + erx, ey - 13)
+                ctx.move_to(ex - erx, ey - 12.0)
+                ctx.curve_to(ex, ey - 14.5, ex + erx * 0.5, ey - 14.0, ex + erx, ey - 11.5)
             ctx.stroke()
 
-        # Glasses (3 distinct frame styles)
+        # Glasses
         if glasses_style == "round":
-            ctx.set_source_rgba(0.12, 0.12, 0.12, 0.95)
-            ctx.set_line_width(2.4)
-            ctx.new_sub_path(); ctx.arc(4, -6, 12, 0, math.tau)
-            ctx.new_sub_path(); ctx.arc(30, -6, 10, 0, math.tau)
+            ctx.set_source_rgba(0.12, 0.12, 0.13, 0.94)
+            ctx.set_line_width(2.2)
+            ctx.new_sub_path(); ctx.arc(4, -6, 11.2, 0, math.tau)
+            ctx.new_sub_path(); ctx.arc(29, -6, 9.2, 0, math.tau)
+            ctx.move_to(15.2, -6); ctx.line_to(19.8, -6)
+            ctx.move_to(-7.2, -6); ctx.line_to(-34, -4)
             ctx.stroke()
         elif glasses_style == "square":
-            ctx.set_source_rgba(0.10, 0.10, 0.12, 0.95)
-            ctx.set_line_width(2.6)
-            ctx.rectangle(-9, -16, 25, 19)
-            ctx.rectangle(20, -16, 20, 19)
+            ctx.set_source_rgba(0.10, 0.10, 0.12, 0.94)
+            ctx.set_line_width(2.4)
+            ctx.rectangle(-8, -15, 23, 18)
+            ctx.rectangle(20, -15, 19, 18)
+            ctx.move_to(15, -7); ctx.line_to(20, -7)
             ctx.stroke()
         elif glasses_style == "half_rim":
-            ctx.set_source_rgba(0.14, 0.12, 0.10, 0.95)
-            ctx.set_line_width(3.0)
-            ctx.move_to(-8, -14); ctx.line_to(16, -14)
-            ctx.move_to(20, -14); ctx.line_to(39, -14)
+            ctx.set_source_rgba(0.14, 0.12, 0.10, 0.94)
+            ctx.set_line_width(2.6)
+            ctx.move_to(-7, -13.5); ctx.line_to(15, -13.5)
+            ctx.move_to(20, -13.5); ctx.line_to(38, -13.5)
+            ctx.move_to(15, -13.5); ctx.line_to(20, -13.5)
             ctx.stroke()
 
-        # Nose
-        ctx.set_source_rgba(0.12, 0.08, 0.06, 0.65)
-        ctx.set_line_width(2.4)
-        ctx.move_to(22, -4)
-        ctx.line_to(28, 10)
-        ctx.line_to(18, 12)
+        # Sculpted 3/4 Nose
+        ctx.set_source_rgba(0.14, 0.09, 0.07, 0.68)
+        ctx.set_line_width(2.2)
+        ctx.move_to(21, -4)
+        ctx.curve_to(24, 3, 27, 7, 27.5, 10)
+        ctx.curve_to(25, 12.5, 21, 12.5, 18, 11.5)
         ctx.stroke()
 
-        # Beard styles (behind mouth)
-        if beard_style == "stubble":
-            ctx.set_source_rgba(*hex_rgba(hair, 0.28))
-            ctx.move_to(-12, 16)
-            ctx.curve_to(4, 48, 30, 44, 38, 18)
-            ctx.curve_to(26, 30, 4, 32, -12, 16)
-            ctx.close_path()
-            ctx.fill()
-        elif beard_style == "full_beard":
-            ctx.set_source_rgba(*hex_rgba(hair, 0.95))
-            ctx.move_to(-18, 12)
-            ctx.curve_to(-14, 48, 28, 54, 40, 22)
-            ctx.curve_to(34, 32, 10, 36, -18, 12)
-            ctx.close_path()
-            ctx.fill()
-        elif beard_style == "goatee":
-            ctx.set_source_rgba(*hex_rgba(hair, 0.95))
-            ctx.move_to(8, 30)
-            ctx.curve_to(14, 48, 28, 48, 32, 30)
-            ctx.close_path()
-            ctx.fill()
-        elif beard_style == "elder_beard":
-            ctx.set_source_rgba(*hex_rgba(hair, 0.96))
-            ctx.move_to(-16, 12)
-            ctx.curve_to(-12, 62, 32, 68, 40, 20)
-            ctx.close_path()
-            ctx.fill()
-
-        # Mustache styles
+        # Mustache
         if mustache_style == "thin":
             ctx.set_source_rgba(*hex_rgba(hair))
-            ctx.move_to(6, 18)
-            ctx.curve_to(16, 14, 28, 16, 34, 20)
-            ctx.line_to(6, 22)
+            ctx.move_to(6, 19)
+            ctx.curve_to(16, 14.5, 27, 15.5, 33, 20)
+            ctx.line_to(6, 21.5)
             ctx.close_path()
             ctx.fill()
         elif mustache_style == "thick":
             ctx.set_source_rgba(*hex_rgba(hair))
-            ctx.move_to(2, 17)
-            ctx.curve_to(16, 11, 30, 14, 36, 21)
-            ctx.line_to(2, 25)
+            ctx.move_to(3, 18)
+            ctx.curve_to(16, 11.5, 29, 13.5, 35, 20.5)
+            ctx.line_to(3, 23.5)
             ctx.close_path()
             ctx.fill()
         elif mustache_style == "handlebar":
             ctx.set_source_rgba(*hex_rgba(hair))
-            ctx.set_line_width(4.2)
-            ctx.move_to(0, 16)
-            ctx.curve_to(10, 23, 28, 22, 38, 15)
+            ctx.set_line_width(3.8)
+            ctx.move_to(1, 17)
+            ctx.curve_to(10, 22.5, 27, 21.5, 37, 15.5)
             ctx.stroke()
 
-        # Mouth (30fps audio lip-sync)
-        my = 24
+        # Mouth (30fps lip-sync)
+        my = 24.5
         if emotion == "human_villain" and mouth_state == "closed":
-            ctx.set_source_rgba(0.16, 0.06, 0.06, 0.95)
-            ctx.set_line_width(2.8)
-            ctx.move_to(8, my + 2)
-            ctx.curve_to(18, my + 3, 24, my, 30, my - 4)
+            ctx.set_source_rgba(0.16, 0.06, 0.06, 0.92)
+            ctx.set_line_width(2.5)
+            ctx.move_to(8, my + 1.5)
+            ctx.curve_to(18, my + 2.5, 24, my - 0.5, 30, my - 3.5)
             ctx.stroke()
         elif emotion == "sinister":
-            ctx.move_to(4, my)
-            ctx.curve_to(16, my + 14, 26, my + 12, 34, my - 2)
-            ctx.set_source_rgba(0.08, 0.02, 0.03, 1.0)
+            ctx.move_to(5, my)
+            ctx.curve_to(16, my + 12, 26, my + 10, 33, my - 2)
+            ctx.set_source_rgba(0.10, 0.03, 0.04, 1.0)
             ctx.fill()
         elif mouth_state == "open":
             ctx.save()
-            ctx.translate(18, my + 2)
-            ctx.scale(1.0, 0.72)
-            ctx.arc(0, 0, 9.5, 0, math.tau)
-            ctx.set_source_rgba(0.14, 0.04, 0.05, 1.0)
-            ctx.fill_preserve()
-            _stroke_if_ink(ctx, ink_outline, 1.8)
+            ctx.translate(18.5, my + 2)
+            ctx.scale(1.0, 0.70)
+            ctx.arc(0, 0, 8.5, 0, math.tau)
             ctx.restore()
-        elif mouth_state == "half":
+            ctx.set_source_rgba(0.16, 0.05, 0.06, 1.0)
+            ctx.fill_preserve()
             ctx.save()
-            ctx.translate(18, my + 1)
-            ctx.scale(1.0, 0.42)
-            ctx.arc(0, 0, 7.5, 0, math.tau)
-            ctx.set_source_rgba(0.18, 0.06, 0.07, 1.0)
+            ctx.clip()
+            # Subtle upper teeth & tongue hint
+            ctx.set_source_rgba(0.95, 0.94, 0.90, 0.9)
+            ctx.rectangle(10, my - 5, 17, 3.6)
+            ctx.fill()
+            ctx.set_source_rgba(0.58, 0.22, 0.24, 0.85)
+            ctx.arc(18.5, my + 7.5, 5.5, 0, math.tau)
             ctx.fill()
             ctx.restore()
+            ctx.save()
+            ctx.translate(18.5, my + 2)
+            ctx.scale(1.0, 0.70)
+            ctx.arc(0, 0, 8.5, 0, math.tau)
+            ctx.restore()
+            _stroke_if_ink(ctx, ink_outline, 1.7)
+        elif mouth_state == "half":
+            ctx.save()
+            ctx.translate(18.5, my + 1)
+            ctx.scale(1.0, 0.42)
+            ctx.arc(0, 0, 7.2, 0, math.tau)
+            ctx.restore()
+            ctx.set_source_rgba(0.20, 0.07, 0.08, 1.0)
+            ctx.fill_preserve()
+            _stroke_if_ink(ctx, ink_outline, 1.5)
         else:
-            ctx.set_source_rgba(0.16, 0.07, 0.07, 0.92)
-            ctx.set_line_width(2.6)
+            ctx.set_source_rgba(0.18, 0.08, 0.08, 0.92)
+            ctx.set_line_width(2.4)
             if emotion == "smile":
-                ctx.move_to(8, my - 3)
-                ctx.curve_to(14, my + 6, 22, my + 6, 29, my - 3)
+                ctx.move_to(8, my - 2.5)
+                ctx.curve_to(14, my + 5.5, 23, my + 5.5, 29, my - 2.5)
+            elif emotion in ("scared", "sad"):
+                ctx.move_to(10, my + 2.5)
+                ctx.curve_to(16, my - 1.0, 22, my - 1.0, 27, my + 2.5)
             else:
-                ctx.move_to(10, my)
-                ctx.line_to(26, my + (3 if emotion in ("scared", "sad") else 0))
+                ctx.move_to(9.5, my + 0.5)
+                ctx.curve_to(15, my + 1.5, 22, my + 1.2, 27.5, my)
             ctx.stroke()
 
         if sweat:
-            dy = -26 + ((t * 18) % 20)
-            ctx.set_source_rgba(0.78, 0.92, 1.0, 0.85)
-            ctx.arc(-12, dy, 3.2, 0, math.tau)
+            dy = -24 + ((t * 18) % 20)
+            ctx.set_source_rgba(0.78, 0.92, 1.0, 0.86)
+            ctx.move_to(-13, dy - 5)
+            ctx.curve_to(-16, dy, -16, dy + 3.5, -13, dy + 3.5)
+            ctx.curve_to(-10, dy + 3.5, -10, dy, -13, dy - 5)
             ctx.fill()
         if tears:
-            ty = 2 + ((t * 24) % 28)
+            ty = 3 + ((t * 22) % 26)
             ctx.set_source_rgba(0.75, 0.90, 1.0, 0.85)
-            ctx.arc(4, ty, 2.8, 0, math.tau)
+            ctx.arc(4, ty, 2.6, 0, math.tau)
             ctx.fill()
 
     ctx.restore()  # end head
 
-    # 4. Front arm (drawn over torso, holds props)
-    _draw_two_segment_arm(ctx, -12 * build_w, -118, front_u, front_f, skin, outfit, ink_lw=ink_lw, prop=prop, t=t)
+    # 4. Front Arm (drawn over torso, holds props with wrapped 5-finger grip)
+    _draw_two_segment_arm(
+        ctx, -11 * build_w, -118, front_u, front_f, skin, outfit,
+        ink_lw=ink_lw, prop=prop, t=t, long_sleeve=long_sleeve,
+        cuff_color=cuff_col, hand_mode=front_hand, is_back=False,
+    )
 
     ctx.restore()  # end upper body
     ctx.restore()  # end puppet
