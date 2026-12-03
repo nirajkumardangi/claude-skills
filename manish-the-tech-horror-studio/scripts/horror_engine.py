@@ -2000,12 +2000,31 @@ def _draw_two_segment_arm(
     prop_swing=0.0,
 ):
     """Organic 2-segment hinged arm with deltoid blend, forearm/sleeve taper, and 5-finger hand."""
-    arm_sleeve = _shade_hex(sleeve, 0.84) if is_back else sleeve
-    arm_skin = _shade_hex(skin, 0.88) if is_back else skin
+    # The far arm sits in the torso's shadow, but it cannot simply be "the same colour,
+    # darker": at these values the sleeve vanished into the torso and only the hand
+    # remained, which read as a disembodied hand. Both the hue shift and the soft edge
+    # below keep the far arm legible as an arm.
+    arm_sleeve = _shade_hex(sleeve, 0.70) if is_back else sleeve
+    arm_skin = _shade_hex(skin, 0.84) if is_back else skin
+    arm_rim = _shade_hex(arm_sleeve, 1.22) if is_back else None
 
     ctx.save()
     ctx.translate(sx, sy)
     ctx.rotate(math.radians(upper_deg))
+
+    # Shoulder joint: the upper arm is rooted on the joint and pushed ~11px down the
+    # joint axis, so the deltoid meets the torso and cuff band instead of floating
+    # beside it (the old arm started at the shoulder pivot with a splayed top edge,
+    # which read as a hand hanging off the t-shirt). Radius + drift chosen so the arm
+    # buries under the torso/cuff for every upper_deg the pose table can produce.
+    ctx.arc(0, 0, 12.0, 0, math.tau)
+    ctx.set_source_rgba(*hex_rgba(arm_sleeve))
+    ctx.fill()
+    ctx.restore()
+    ctx.save()
+    ctx.translate(sx, sy)
+    ctx.rotate(math.radians(upper_deg))
+    ctx.translate(0, 11.0)
 
     # Upper arm (deltoid -> elbow)
     ctx.move_to(-12.5, -2)
@@ -2017,6 +2036,14 @@ def _draw_two_segment_arm(
     ctx.set_source_rgba(*hex_rgba(arm_sleeve))
     ctx.fill_preserve()
     _stroke_if_ink(ctx, ink_lw > 0, ink_lw)
+    if arm_rim:
+        # Soft lit outer edge: the far sleeve must read as a separate limb against the
+        # torso even in lineless style, where there is no black contour to help.
+        ctx.set_source_rgba(*hex_rgba(arm_rim, 0.55))
+        ctx.set_line_width(2.2)
+        ctx.move_to(-12.0, 6)
+        ctx.curve_to(-13.2, 24, -11.2, 50, -9.2, 66)
+        ctx.stroke()
 
     # Elbow hinge -> Forearm
     ctx.translate(0, 68)
@@ -2024,11 +2051,11 @@ def _draw_two_segment_arm(
 
     if long_sleeve:
         # Forearm covered by tailored jacket/shirt/kurta sleeve down to wrist cuff
-        ctx.move_to(-9.8, -1)
-        ctx.curve_to(-10.4, 20, -8.6, 45, -6.8, 63)
-        ctx.line_to(6.8, 63)
-        ctx.curve_to(8.6, 45, 10.4, 20, 9.8, -1)
-        ctx.curve_to(5.0, -6, -5.0, -6, -9.8, -1)
+        ctx.move_to(-11.4, -1)
+        ctx.curve_to(-12.2, 20, -10.2, 45, -8.0, 63)
+        ctx.line_to(8.0, 63)
+        ctx.curve_to(10.2, 45, 12.2, 20, 11.4, -1)
+        ctx.curve_to(6.0, -7, -6.0, -7, -11.4, -1)
         ctx.close_path()
         ctx.set_source_rgba(*hex_rgba(arm_sleeve))
         ctx.fill_preserve()
@@ -2056,11 +2083,11 @@ def _draw_two_segment_arm(
         ctx.fill()
     else:
         # Bare forearm with anatomical brachioradialis taper
-        ctx.move_to(-9.2, -1)
-        ctx.curve_to(-10.2, 18, -8.0, 44, -5.8, 66)
-        ctx.line_to(5.8, 66)
-        ctx.curve_to(8.0, 44, 10.2, 18, 9.2, -1)
-        ctx.curve_to(4.8, -6, -4.8, -6, -9.2, -1)
+        ctx.move_to(-10.8, -1)
+        ctx.curve_to(-12.0, 18, -9.4, 44, -7.0, 66)
+        ctx.line_to(7.0, 66)
+        ctx.curve_to(9.4, 44, 12.0, 18, 10.8, -1)
+        ctx.curve_to(5.6, -7, -5.6, -7, -10.8, -1)
         ctx.close_path()
         ctx.set_source_rgba(*hex_rgba(arm_skin))
         ctx.fill_preserve()
@@ -2222,8 +2249,11 @@ def _draw_two_segment_leg(
     ctx.fill_preserve()
     _stroke_if_ink(ctx, ink_lw > 0, ink_lw)
 
-    # Seamless knee cap fill patch so thigh-shin stroke never cuts across the kneecap
-    ctx.arc(0, 0, w_knee * 0.96, 0, math.tau)
+    # Seamless knee cap fill patch so thigh-shin stroke never cuts across the kneecap.
+    # Fill-only and a touch larger than the shin top: the previous patch was drawn
+    # under the shin's own stroke, leaving a visible seam/notch at every knee.
+    ctx.new_path()
+    ctx.arc(0, 0, w_knee * 1.04, 0, math.tau)
     ctx.set_source_rgba(*hex_rgba(tcol))
     ctx.fill()
     if knee_deg > 18:
@@ -2469,9 +2499,13 @@ def _resolve_pose_rig(pose, posture, prop, talk_wave, walk_phase, t,
             front_u, front_f = -18, -24
             front_hand = "reach"
         else:
+            # Arms-at-rest hang *back* (-X) and down, clear of the chest. Swinging them
+            # forward (+X) put the sleeve across the torso, where the torso fill painted
+            # over it: all that survived was a claw of fingertips at the chest, i.e. the
+            # "hand coming out of the t-shirt" bug.
             sway_a = math.sin(t * 1.4) * 2.5
-            back_u, back_f = 18 - sway_a, -12
-            front_u, front_f = 12 + sway_a, -15
+            back_u, back_f = -9 - sway_a, -12
+            front_u, front_f = -13 + sway_a, -15
 
     if auto_prop != "none":
         front_hand = "grip"
@@ -3496,7 +3530,9 @@ def draw_full_body_puppet_34(
 
     ctx.restore()  # end head
 
-    # 4. Front Arm (drawn over torso, holds props with wrapped 5-finger grip)
+    # 4. Front Arm (drawn over torso, holds props with wrapped 5-finger grip).
+    # The sleeve is wider than the arm bone, so the fill goes down first: where the
+    # arm crosses the body the cuff band must occlude the torso, never the reverse.
     _draw_two_segment_arm(
         ctx, -11 * build_w, front_sh_y, front_u, front_f, skin, outfit,
         ink_lw=ink_lw, prop=prop, t=t, long_sleeve=long_sleeve,
