@@ -11,7 +11,7 @@ WHEEL_CANDIDATES = ["/tmp/dataset_assets/wheels", "/tmp/pkg_check"]
 
 README = """# KHULA DARWAZA (Part 1) — Kaggle Dual-T4 GPU Render Dataset (v3 Character Acting Edition)
 
-Attach this dataset to `khula-darwaza-kaggle-t4x2.ipynb` on Kaggle with Accelerator set to **GPU T4 x2**. The renderer keeps the original bottom Roman-Hinglish captions enabled by default (`KHULA_CAPTIONS=1`).
+Attach this dataset to `khula-darwaza-kaggle-t4x2.ipynb` on Kaggle with Accelerator set to **GPU T4 x2**. The art defaults to **Style B lineless flat-vector** (`KHULA_STYLE=B`; set `KHULA_STYLE=A` for the original cutout-ink look), and the renderer keeps the original bottom Roman-Hinglish captions enabled by default (`KHULA_CAPTIONS=1`).
 
 ## Contents
 - `khula-darwaza/`: Eight-chapter storyboard, script-time keyframe director, continuous RMS plus six-viseme mouth channels, Hindi Devanagari text, captions, sets, inserts, audio, timing and lip-sync data.
