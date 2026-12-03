@@ -21,7 +21,12 @@ LINELESS = STYLE != "A"
 
 
 def apply(engine, common):
-    """Switch the engine + film drawing helpers into lineless flat-vector mode."""
+    """Switch the engine + film drawing helpers into the requested style."""
+    # Shadow-Noir is an overlay style: lineless shapes, amber rim-light, atmospheric
+    # layers and its own caption strip. See noir.py.
+    if STYLE in ("NOIR", "SHADOW-NOIR", "SHADOW_NOIR", "N"):
+        import noir
+        return noir.apply(engine, common)
     if not LINELESS:
         return "A"
     # 1. Puppets, diyas, lanterns: engine-level cutout ink -> lineless flat vector.
