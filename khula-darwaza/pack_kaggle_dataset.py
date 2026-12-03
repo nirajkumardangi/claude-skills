@@ -9,12 +9,22 @@ OUT_ZIP = os.path.join(REPO, "dataset.zip")
 FONT_CANDIDATES = ["/tmp/dataset_assets/fonts", "/tmp/fonts", "/home/user/fonts"]
 WHEEL_CANDIDATES = ["/tmp/dataset_assets/wheels", "/tmp/pkg_check"]
 
-README = """# KHULA DARWAZA (Part 1) — Kaggle Dual-T4 GPU Render Dataset (v3 Character Acting Edition)
+README = """# KHULA DARWAZA (Part 1) — Kaggle Dual-T4 GPU Render Dataset (v4 Multi-Look)
 
-Attach this dataset to `khula-darwaza-kaggle-t4x2.ipynb` on Kaggle with Accelerator set to **GPU T4 x2**. The art defaults to **Style B lineless flat-vector** (`KHULA_STYLE=B`; set `KHULA_STYLE=A` for the original cutout-ink look), and the renderer keeps the original bottom Roman-Hinglish captions enabled by default (`KHULA_CAPTIONS=1`).
+Attach this dataset to `khula-darwaza-kaggle-t4x2.ipynb` on Kaggle with Accelerator set to **GPU T4 x2**.
+
+**Looks.** One film, three looks, selected by `KHULA_STYLE`:
+
+| Value | Look |
+| --- | --- |
+| `B` (default) | lineless flat-vector |
+| `A` | original cutout-ink |
+| `noir` | Shadow-Noir: dark 2.5D layered, amber rim-light, own subtitle strip |
+
+The notebook's `RENDER_STYLES` renders several looks in one run (default `["B", "noir"]`) into separate mp4 files. Captions stay on by default (`KHULA_CAPTIONS=1`); for `noir` the ASS caption track is skipped because that style draws its own subtitle strip.
 
 ## Contents
-- `khula-darwaza/`: Eight-chapter storyboard, script-time keyframe director, continuous RMS plus six-viseme mouth channels, Hindi Devanagari text, captions, sets, inserts, audio, timing and lip-sync data.
+- `khula-darwaza/`: Eight-chapter storyboard, script-time keyframe director, continuous RMS plus six-viseme mouth channels, Hindi Devanagari text, captions, sets, inserts, audio, timing and lip-sync data, and the look modules (`style.py` for A/B, `noir.py` for Shadow-Noir).
 - `manish-the-tech-horror-studio/scripts/`: Articulated 2D character rig with ground-locked walk/run foot IK, momentum-driven body/prop motion, expressive jaw/eyes, five-finger gesture/grip shapes and Dual-GPU `h264_nvenc` support.
 - `fonts/`: Bundled `Noto Sans Devanagari`, `Noto Sans`, `Liberation Serif`, and `Tinos` TTF fonts for accurate Hindi shaping and matching bottom captions.
 - `wheels/`: Offline Python wheels (`cairocffi`, `soundfile`, `cffi`, `pycparser`) for Python 3.10–3.13.
@@ -66,6 +76,13 @@ def build_dataset_zip(out_zip=OUT_ZIP):
                 continue
             rel = os.path.relpath(full, REPO).replace(os.sep, "/")
             entries.append((full, rel))
+
+    # 1b. Style documentation, so whoever opens the dataset can see how the looks work
+    docs_dir = os.path.join(REPO, "docs")
+    if os.path.isdir(docs_dir):
+        for fn in sorted(os.listdir(docs_dir)):
+            if fn.endswith(".md"):
+                entries.append((os.path.join(docs_dir, fn), f"docs/{fn}"))
 
     # 2. Engine scripts
     eng_dir = os.path.join(REPO, "manish-the-tech-horror-studio", "scripts")

@@ -4,6 +4,10 @@ Animated Hindi horror short (10m 07.6s, 1920×1080 @ 30 fps) rendered entirely i
 Cairo/Pycairo puppets on painted sets, procedural sound design, and a burned-in
 Roman-Hinglish caption track.
 
+Three looks ship: **Style B** lineless flat-vector (default), **Style A** cutout-ink, and
+**Shadow-Noir** (`KHULA_STYLE=noir`) — a dark 2.5D layered look with amber rim-light and
+its own subtitle strip. See `docs/shadow-noir-style.md`.
+
 **Art style: Style B — lineless flat-vector** (`पाँचवीं रोटी` look). Set `KHULA_STYLE=A`
 to render the original Style A cutout-ink version instead. Captions are intentionally
 *not* switched by this flag: they stay in the original Liberation Serif yellow/white/red
@@ -31,7 +35,7 @@ python khula-darwaza/film/render.py all             # mix + all 8 parts + -14 LU
 
 | Env var | Default | Effect |
 | --- | --- | --- |
-| `KHULA_STYLE` | `B` | `B` = lineless flat-vector art, `A` = original cutout-ink art |
+| `KHULA_STYLE` | `B` | `B` = lineless flat-vector, `A` = cutout ink, `noir` = Shadow-Noir 2.5D |
 | `KHULA_CAPTIONS` | `1` | Burned-in Roman-Hinglish captions on/off |
 
 Captions are on by default (`KHULA_CAPTIONS=0` disables them). Digits stay ASCII `0–9`

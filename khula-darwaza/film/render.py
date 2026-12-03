@@ -47,6 +47,12 @@ FONTS_DIR = os.environ.get("HORROR_FONTS_DIR") or (
 )
 CAPTIONS_DEFAULT = os.environ.get("KHULA_CAPTIONS", "1").strip().lower() not in ("0", "false", "no")
 
+# Shadow-Noir draws its own subtitle strip (dark band, amber/crimson emphasis words), so
+# the cutout_ink ASS track must not be burned in on top of it.
+_NOIR_STYLE = (os.environ.get("KHULA_STYLE") or "B").strip().upper() in (
+    "NOIR", "SHADOW-NOIR", "SHADOW_NOIR", "N")
+ASS_CAPTIONS = CAPTIONS_DEFAULT and not _NOIR_STYLE
+
 
 def _candidate_ffmpegs():
     cands = []
@@ -315,7 +321,7 @@ def render(
     cpu_threads=None,
 ):
     os.makedirs(os.path.dirname(out_mp4), exist_ok=True)
-    ass = write_ass(F, f0, f1, base)[0] if captions else None
+    ass = write_ass(F, f0, f1, base)[0] if (captions and ASS_CAPTIONS) else None
     wav = base + ".wav" if audio else None
     if audio:
         write_audio(f0, f1, wav)

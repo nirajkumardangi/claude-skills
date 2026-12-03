@@ -373,6 +373,10 @@ class Film:
         # Style B (lineless flat-vector) is opt-in via KHULA_STYLE=B; captions are unaffected.
         import style as _style
         _style.apply(he, __import__("common"))
+        # Shadow-Noir draws its own subtitles from the same caption cues.
+        if getattr(he, "NOIR", None) and "captions" not in he.NOIR:
+            import noir as _noir
+            he.NOIR["captions"] = _noir.CaptionTrack.from_timing(timing_path)
         self._cam = he.Camera2D(view_w=VW, view_h=VH, stage_w=S.W, stage_h=S.H)
 
     # ---- script-time helpers ---------------------------------------------------------------
@@ -649,6 +653,7 @@ class Film:
                 dx, dy, _ = he.jumpscare_shake(t - fx[1], fx[2], fx[3])
                 sx, sy = dx, dy
         args = shot.arg_values(t)
+        noir = getattr(he, "NOIR", None)
         if shot.insert is not None:
             c = shot.cam.eval(t)
             ctx.translate(sx, sy)
@@ -672,6 +677,11 @@ class Film:
             if v.default.get("rider") is None:
                 self._draw_vehicle(ctx, v, t)
         self._draw_props(ctx, shot, t, front=False)
+        noir = getattr(he, "NOIR", None)
+        if noir:
+            # Grade the set before the cast is composited so rim-lit characters sit on
+            # a midnight-navy plate rather than on the raw set colours.
+            noir["grade"](ctx, VW, VH, t)
         order = sorted(shot.actors.keys(), key=lambda n: (self._actor_state(shot, n, t)["y"], n))
         riders = {v.default.get("rider"): v for v in shot.vehicles if v.default.get("rider")}
         for layer in ("back", "front"):
@@ -804,7 +814,20 @@ class Film:
             elif k == "callout":
                 # Floating callout labels disabled: visual storytelling & clean diegetic Hindi only
                 pass
-        self.vignette(ctx)
+        noir = getattr(he, "NOIR", None)
+        if noir:
+            # Shadow-Noir atmosphere sits between the set and the frame edges: fog and
+            # dust drift in the midground, the out-of-focus foreground layer overlaps
+            # both, and grain + a hard navy vignette close the image.
+            noir["fog"](ctx, VW, VH, t)
+            noir["foreground"].draw(ctx, shot, t, VW, VH)
+            noir["grain"](ctx, VW, VH, t)
+            noir["vignette"](ctx, VW, VH)
+            if noir.get("captions"):
+                # Noir owns its subtitles: a dark strip, not the cutout_ink caption track.
+                noir["captions"].draw(ctx, t, VW, VH)
+        else:
+            self.vignette(ctx)
 
     def render_video(self, ctx, T):
         """Render the final video frame at video time T (title, chapters, cards included)."""
